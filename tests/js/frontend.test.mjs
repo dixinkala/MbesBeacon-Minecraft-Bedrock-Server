@@ -109,11 +109,12 @@ function loadFrontend() {
       constructor() {}
       close() {}
     },
-    URL: { createObjectURL: () => "blob:x", revokeObjectURL() {} },
+    URL: Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL() {} }),
     setTimeout: fakeSetTimeout,
     clearTimeout: fakeClear,
     setInterval: fakeSetTimeout,
     clearInterval: fakeClear,
+    NodeFilter: { SHOW_TEXT: 4 },
     MutationObserver: class {
       observe() {}
       disconnect() {}
@@ -122,6 +123,8 @@ function loadFrontend() {
     confirm: () => true,
     prompt: () => "",
     requestAnimationFrame: (f) => fakeSetTimeout(f),
+    addEventListener() {},
+    removeEventListener() {},
     Blob: class {},
     FormData: class {},
     get __byId() {
@@ -148,6 +151,63 @@ const setVar = (name, value) => {
   evalIn(`${name} = __tmp;`);
 };
 const getVar = (expr) => JSON.parse(evalIn(`JSON.stringify(${expr})`));
+
+describe("i18n 与错误提示", () => {
+  test("后端中文错误在英文模式下被翻译", () => {
+    setVar("MBS_LANG", "en");
+    assert.equal(ctx.trError("尚未安装服务器"), "Server is not installed");
+    assert.equal(ctx.trError("未设置服务器目录"), "Server directory is not set");
+    assert.match(ctx.trError("端口 19132 已被占用，请修改 server-port"), /Port 19132 is already in use/);
+    setVar("MBS_LANG", "zh");
+  });
+
+  test("中文模式下 trError 不改写原文", () => {
+    setVar("MBS_LANG", "zh");
+    assert.equal(ctx.trError("尚未安装服务器"), "尚未安装服务器");
+  });
+
+  test("showAlert 在英文模式下翻译标题和正文", () => {
+    setVar("MBS_LANG", "en");
+    ctx.showAlert("未找到服务器", "error");
+    assert.equal(ctx.__byId("alertTitle").textContent, "Error");
+    assert.equal(ctx.__byId("alertMsg").textContent, "Server not found");
+    assert.equal(ctx.__byId("alertModal").style.display, "flex");
+    setVar("MBS_LANG", "zh");
+  });
+
+  test("applyI18n 翻译输入框 placeholder", () => {
+    setVar("MBS_LANG", "en");
+    const el = {
+      dataset: {},
+      attrs: { placeholder: "访问密码（至少 8 位）" },
+      getAttribute(name) {
+        return this.attrs[name] ?? null;
+      },
+      setAttribute(name, value) {
+        this.attrs[name] = value;
+      },
+    };
+    const original = ctx.document.querySelectorAll;
+    ctx.document.querySelectorAll = (sel) => (String(sel).includes("[placeholder]") ? [el] : []);
+    try {
+      ctx.applyI18n();
+    } finally {
+      ctx.document.querySelectorAll = original;
+      setVar("MBS_LANG", "zh");
+    }
+    assert.equal(el.attrs.placeholder, "Access password (at least 8 characters)");
+  });
+
+  test("showAlert 对同一消息去重", () => {
+    setVar("MBS_LANG", "zh");
+    ctx.showAlert("duplicate-once", "warn");
+    const first = ctx.__byId("alertMsg").textContent;
+    ctx.__byId("alertMsg").textContent = "changed-by-someone";
+    ctx.showAlert("duplicate-once", "warn");
+    assert.equal(ctx.__byId("alertMsg").textContent, "changed-by-someone");
+    assert.equal(first, "duplicate-once");
+  });
+});
 
 describe("HTML 转义（XSS 防护）", () => {
   test("esc 已定义（回归：曾被调用 5 次但从未定义）", () => {
@@ -315,5 +375,68 @@ describe("配置渲染（高级模式曾调用未定义函数）", () => {
     ctx.renderConfig({ "allow-cheats": "TRUE" }, [["allow-cheats", "允许作弊", "bool", "true"]]);
     const select = ctx.__byId("cfgGrid").children[0].children[1];
     assert.equal(select.value, "true");
+  });
+});
+
+describe("退出后的网络错误", () => {
+  test("退出流程中的请求失败不弹窗", async () => {
+    const original = ctx.fetch;
+    ctx.fetch = () => Promise.reject(new TypeError("Failed to fetch"));
+    ctx._markAppExiting();
+    ctx.__byId("alertModal").style.display = "none";
+    try {
+      await ctx.jpost("/api/status", {});
+    } finally {
+      ctx.fetch = original;
+    }
+    assert.notEqual(ctx.__byId("alertModal").style.display, "flex");
+  });
+});
+
+describe("断连提示", () => {
+  test("整条文案优先翻译，不出现中英混排", () => {
+    const key = "与程序连接已断开。后台可能已退出，请关闭本页面；如服务器仍在运行，可重新启动 MbesBeacon。";
+    setVar("MBS_LANG", "en");
+    assert.match(ctx.tt(key), /^Connection to MbesBeacon was lost/);
+    ctx.showAlert(key, "warn");
+    assert.match(ctx.__byId("alertMsg").textContent, /^Connection to MbesBeacon was lost/);
+    setVar("MBS_LANG", "zh");
+  });
+});
+
+describe("安全：版本列表与更新弹窗", () => {
+  test("safeLinkUrl 拒绝 javascript/data 伪协议", () => {
+    assert.equal(ctx.safeLinkUrl("javascript:alert(1)"), "#");
+    assert.equal(ctx.safeLinkUrl("data:text/html,<script>x</script>"), "#");
+    assert.match(ctx.safeLinkUrl("https://github.com/dixinkala/x/releases"), /^https:\/\/github\.com\//);
+  });
+
+  test("向导版本列表按文本渲染，不执行注入 HTML", async () => {
+    const evil = "<img src=x onerror=alert(1)>";
+    const oldFetch = ctx.fetch;
+    ctx.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, versions: [evil], latest: "" }) });
+    try {
+      await ctx.wizardSelectVersion();
+      const row = ctx.__byId("wizardVersionList").children[0];
+      assert.equal(row.textContent, evil);
+      assert.equal(ctx.__byId("wizardVersionList").innerHTML, "");
+    } finally {
+      ctx.fetch = oldFetch;
+    }
+  });
+
+  test("软件更新弹窗转义版本号与链接", () => {
+    const modal = ctx.showAppUpdateModal({
+      current_version: "1.0.0<script>alert(1)</script>",
+      latest_version: "<img src=x onerror=alert(1)>",
+      latest_title: "ok",
+      release_notes: "",
+      release_url: "javascript:alert(1)",
+      download_url: "data:text/html,evil",
+    });
+    const html = ctx.document.body.children[ctx.document.body.children.length - 1].innerHTML;
+    assert.ok(!html.includes("<img"), "版本号不能注入标签");
+    assert.ok(!html.includes("javascript:"), "链接不能是 javascript:");
+    assert.ok(!html.includes("data:text/html"), "链接不能是 data:");
   });
 });
