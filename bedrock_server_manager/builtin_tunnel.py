@@ -560,6 +560,13 @@ class PlayitManager:
         except OSError as exc:
             raise BuiltinTunnelError(f"启动 playitd 失败: {exc}") from exc
         with self._lock:
+            existing = self._proc
+            if existing is not None and existing is not proc and existing.poll() is None:
+                # 并发 start：另一个请求已经先启动成功，杀掉本次多起的进程，避免孤儿
+                with contextlib.suppress(Exception):
+                    proc.terminate()
+                    proc.wait(timeout=3)
+                raise BuiltinTunnelError("playit 已在运行")
             self._proc = proc
             self._error = ""
             self._started_at = time.time()
@@ -739,6 +746,13 @@ class FrpManager:
         except OSError as exc:
             raise BuiltinTunnelError(f"启动 frpc 失败: {exc}") from exc
         with self._lock:
+            existing = self._proc
+            if existing is not None and existing is not proc and existing.poll() is None:
+                # 并发 start：另一个请求已经先启动成功，杀掉本次多起的进程，避免孤儿
+                with contextlib.suppress(Exception):
+                    proc.terminate()
+                    proc.wait(timeout=3)
+                raise BuiltinTunnelError("frpc 已在运行")
             self._proc = proc
             self._error = ""
             self._started_at = time.time()

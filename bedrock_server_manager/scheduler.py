@@ -291,7 +291,7 @@ def _scheduler_loop():
                 state_dir = current_state_path
                 last_check = load_scheduler_state()
             if d and server_running():
-                tasks = load_scheduled_tasks()
+                tasks = [t for t in load_scheduled_tasks() if isinstance(t, dict)]
                 changed = False
                 for task in tasks:
                     if not task.get("enabled", True):
@@ -318,7 +318,12 @@ def _scheduler_loop():
                             changed = True
                             _execute_scheduled_task(task, d)
                     elif task.get("schedule_type") == "interval":
-                        interval_hours = float(task.get("interval_hours", 24))
+                        try:
+                            interval_hours = float(task.get("interval_hours", 24))
+                        except (TypeError, ValueError):
+                            # 单条任务字段损坏不应让整个调度线程退出
+                            safe_log_exception("scheduler.py", "定时任务 interval_hours 非法，已跳过该任务", "warning")
+                            continue
                         last_run = last_check.get(tid, 0)
                         if now - last_run >= interval_hours * 3600:
                             last_check[tid] = now
@@ -327,7 +332,8 @@ def _scheduler_loop():
                 if changed and _state_path() == state_dir:
                     # 目录在本次迭代内又变了就别写：那份时间戳属于旧目录
                     save_scheduler_state(last_check)
-        except (OSError, ValueError, AttributeError) as e:
+        except Exception as e:
+            # 单轮异常（含磁盘数据损坏导致的 TypeError）不能让调度线程永久退出
             safe_log_exception("scheduler.py", f"调度循环异常: {e}", "warning")
         # 用 Event.wait 代替 sleep：stop_scheduler 可立即中断，
         # 退出时不再固定阻塞最长 30 秒。

@@ -56,11 +56,14 @@ Key points:
 
 | Item | Description |
 |---|---|
-| Port | Each instance uses its own `server.properties` port; one UDP port cannot be bound twice |
+| Port | Each instance uses its own `server.properties` port; starting an instance on a port already used by another running instance is rejected with the conflicting folder shown |
 | Console | Every instance has its own buffer; the console shows the active instance after switching |
 | Players/performance | Apply to the active instance only (parsed from its console) |
 | Folder | An instance must be an installed server folder (official exe or LeviLamina's `bedrock_server_mod.exe`) |
 | Stopping | Removing/switching does not stop running instances automatically; stop them explicitly |
+| Isolation | Every instance has its own process, console and crash-restart counters; a crash/auto-restart of one never affects the others, and restoring one instance's backup stops only that instance |
+| Exit | Exiting the app stops every running instance first, so no orphan server processes are left behind |
+| Restart recovery | After an abnormal exit, a restart validates the recorded PID and instance executable path and restores the running state of instances that are still alive |
 
 ## Config history and rollback
 

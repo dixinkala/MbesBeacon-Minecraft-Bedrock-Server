@@ -35,6 +35,113 @@ def _get_constants():
     return SERVER_EXE, IS_WINDOWS
 
 
+def _pid_alive(pid: int) -> bool:
+    """检查 PID 是否仍存活。"""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if IS_WINDOWS:
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return False
+            return code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def _pid_image(pid: int) -> str:
+    """返回进程可执行文件路径（失败返回空串）。"""
+    if IS_WINDOWS:
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.OpenProcess(0x1000, False, int(pid))
+        if not handle:
+            return ""
+        try:
+            buf = ctypes.create_unicode_buffer(32768)
+            size = ctypes.c_ulong(len(buf))
+            if kernel32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
+                return buf.value
+            return ""
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        return os.readlink(f"/proc/{int(pid)}/exe")
+    except OSError:
+        return ""
+
+
+def _pid_matches_dir(pid: int, server_dir: str) -> bool:
+    """进程可执行文件是否位于指定服务器目录（用于确认 PID 未被复用）。"""
+    image = _pid_image(pid)
+    if not image:
+        return False
+    image = os.path.normcase(os.path.abspath(image))
+    base = os.path.normcase(os.path.abspath(server_dir))
+    return os.path.dirname(image) == base or image.startswith(base + os.sep)
+
+
+def _terminate_pid(pid: int) -> None:
+    if IS_WINDOWS:
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.OpenProcess(0x0001 | 0x00100000, False, int(pid))  # TERMINATE|SYNCHRONIZE
+        if handle:
+            try:
+                kernel32.TerminateProcess(handle, 1)
+                kernel32.WaitForSingleObject(handle, 5000)
+            finally:
+                kernel32.CloseHandle(handle)
+        return
+    with contextlib.suppress(OSError):
+        os.kill(int(pid), 15)
+
+
+def _runtime_pids() -> dict:
+    raw = _get_settings().get("running_pids")
+    return dict(raw) if isinstance(raw, dict) else {}
+
+
+def _save_runtime_pids(mapping: dict) -> None:
+    settings = _get_settings()
+    settings["running_pids"] = mapping
+    with contextlib.suppress(Exception):
+        from .utils import save_settings
+
+        save_settings(settings)
+
+
+def _remember_pid(server_dir: str, pid: int) -> None:
+    mapping = _runtime_pids()
+    mapping[_instance_key(server_dir)] = int(pid)
+    _save_runtime_pids(mapping)
+
+
+def _forget_pid(server_dir: str) -> None:
+    mapping = _runtime_pids()
+    key = _instance_key(server_dir)
+    if key in mapping:
+        mapping.pop(key, None)
+        _save_runtime_pids(mapping)
+
+
 def check_port_in_use(port: int, host: str = "0.0.0.0") -> bool:
     """检测指定 UDP 端口是否被占用。
 
@@ -100,6 +207,22 @@ def get_server_port(server_dir: str) -> int:
     return 19132
 
 
+def _port_conflict(port: int, exclude_dir: str) -> str:
+    """返回已占用该端口的其它运行实例目录（无冲突返回空串）。"""
+    exclude = _instance_key(exclude_dir)
+    try:
+        for key, inst in list(_instances.items()):
+            if key == exclude:
+                continue
+            proc = inst.get("proc")
+            if proc is not None and proc.running and _instance_port(inst.get("dir", "")) == port:
+                return str(inst.get("dir") or "")
+    except Exception as e:
+        safe_log_exception("server", f"_port_conflict 忽略异常: {e}", "debug")
+        return ""
+    return ""
+
+
 class ServerProcess:
     """Bedrock 服务器进程管理器。
     负责启动/停止/重启 bedrock_server.exe，读取 stdout 日志，
@@ -112,6 +235,7 @@ class ServerProcess:
         self.on_output = on_output
         self.on_state = on_state
         self.proc = None
+        self._external_pid = None
         self.reader_thread = None
         self._lock = threading.Lock()
         self._user_stopped = False  # 用户主动停止标记
@@ -125,7 +249,19 @@ class ServerProcess:
 
     @property
     def running(self):
-        return self.proc is not None and self.proc.poll() is None
+        if self.proc is not None:
+            return self.proc.poll() is None
+        if self._external_pid is not None:
+            return _pid_alive(self._external_pid) and _pid_matches_dir(self._external_pid, self.server_dir)
+        return False
+
+    def attach_external(self, pid):
+        """附加到一个已在运行的服务端进程（应用重启后恢复管理）。"""
+        self.proc = None
+        self._external_pid = int(pid)
+        self._user_stopped = False
+        self._exit_code = None
+        self._start_time = time.time()
 
     def start(self):
         SERVER_EXE, IS_WINDOWS = _get_constants()
@@ -145,6 +281,13 @@ class ServerProcess:
                 # 早期只有 Web 路由做预检，其它入口直接 Popen，用户只会看到
                 # 服务器反复启动又退出，且日志里没有任何端口冲突提示。
                 server_port = get_server_port(self.server_dir)
+                conflict = _port_conflict(server_port, self.server_dir)
+                if conflict:
+                    self._emit(f"\n[系统] ✗ 无法启动：端口 {server_port} 已被另一个实例使用：{conflict}\n")
+                    raise RuntimeError(
+                        f"端口 {server_port} 已被另一个运行中的实例使用：{conflict}。"
+                        "请在不同实例的 server.properties 中使用不同端口。"
+                    )
                 if check_port_in_use(server_port):
                     self._emit(f"\n[系统] ✗ 无法启动：端口 {server_port}（UDP）已被其它程序占用。\n")
                     self._emit(
@@ -178,6 +321,7 @@ class ServerProcess:
                     raise
                 self.reader_thread = threading.Thread(target=self._reader, daemon=True)
                 self.reader_thread.start()
+                _remember_pid(self.server_dir, self.proc.pid)
                 self.on_state(True)
             except FileNotFoundError:
                 raise
@@ -249,6 +393,7 @@ class ServerProcess:
 
                         threading.Thread(target=_delayed_restart, args=(backoff,), daemon=True).start()
                         auto_restarting = True
+        _forget_pid(self.server_dir)
         # 若已安排自动重启，则由重启线程接管状态，不再通知"已停止"
         if not auto_restarting:
             self.on_state(False)
@@ -277,6 +422,8 @@ class ServerProcess:
     def send(self, cmd):
         if not self.running:
             raise RuntimeError("服务器未运行")
+        if self.proc is None:
+            raise RuntimeError("该实例由其它进程启动，无法发送控制台命令")
         self.proc.stdin.write((cmd + "\n").encode("utf-8", errors="replace"))
         self.proc.stdin.flush()
 
@@ -285,6 +432,16 @@ class ServerProcess:
         # 崩溃退避等待期间用户点击"停止"时，进程可能已退出，
         # 此标记用于取消尚未触发的延迟自动重启（防止服务器"复活"）
         self._user_stopped = True
+        if self._external_pid is not None:
+            if self.running:
+                _terminate_pid(self._external_pid)
+                t0 = time.time()
+                while self.running and time.time() - t0 < max(wait, 1):
+                    time.sleep(0.2)
+            self._external_pid = None
+            _forget_pid(self.server_dir)
+            self.on_state(False)
+            return
         if not self.running:
             return
         try:
@@ -306,6 +463,13 @@ class ServerProcess:
 
     def kill(self):
         with self._lock:
+            if self._external_pid is not None:
+                if self.running:
+                    _terminate_pid(self._external_pid)
+                self._external_pid = None
+                _forget_pid(self.server_dir)
+                self.on_state(False)
+                return
             if self.proc and self.running:
                 self._user_stopped = True
                 try:
@@ -490,6 +654,28 @@ def sync_active_instance() -> None:
             ctx.server_proc = inst["proc"]
 
 
+def restore_running_instances() -> None:
+    """应用启动时恢复：把仍然存活且 exe 路径匹配的实例附加回注册表。"""
+    mapping = _runtime_pids()
+    if not mapping:
+        return
+    changed = False
+    for entry in instance_dirs():
+        dir_path = entry["dir"]
+        key = _instance_key(dir_path)
+        pid = mapping.get(key)
+        if not pid:
+            continue
+        if _pid_alive(pid) and _pid_matches_dir(pid, dir_path):
+            with contextlib.suppress(Exception):
+                _get_instance(dir_path)["proc"].attach_external(pid)
+        else:
+            mapping.pop(key, None)
+            changed = True
+    if changed:
+        _save_runtime_pids(mapping)
+
+
 def instance_running(server_dir: str) -> bool:
     inst = _instances.get(_instance_key(server_dir))
     return bool(inst and inst["proc"].running)
@@ -511,6 +697,19 @@ def send_to_instance(server_dir: str, command: str) -> bool:
         return False
     inst["proc"].send(command)
     return True
+
+
+def stop_all_instances(wait: int = 8) -> None:
+    """停止所有正在运行的实例（退出程序时使用，避免非活动实例成为孤儿进程）。"""
+    with _instances_lock:
+        items = list(_instances.items())
+    for _key, inst in items:
+        proc = inst.get("proc")
+        try:
+            if proc is not None and proc.running:
+                proc.stop(wait=wait)
+        except Exception as e:
+            safe_log_exception("server", f"停止实例 {inst.get('dir', '')} 失败: {e}", "warning")
 
 
 def get_server_proc():

@@ -11,7 +11,7 @@ from ... import remote
 from ...app_context import AppContext
 from ...app_logger import safe_log_exception
 from ...app_update import check_app_update
-from ...backup import backup_worlds, delete_server
+from ...backup import backup_worlds, delete_server, is_managed_server_dir
 from ...install import do_install, get_latest_server_info, select_server_dir
 from ...players import add_allowlist, remove_allowlist, validate_player_name
 from ...security import audit_log, check_dangerous_operation, validate_custom_url, validate_reason
@@ -70,17 +70,29 @@ class PostExtraRoutesMixin:
             source_index = int(data.get("source_index", 0) or 0)
         except (TypeError, ValueError):
             source_index = 0
-        threading.Thread(
-            target=do_install,
-            args=(
-                d,
-                (data.get("version") or "").strip(),
-                bool(data.get("autostart", True)),
-                custom_url,
-                source_index,
-            ),
-            daemon=True,
-        ).start()
+        _state = AppContext.instance().install_state
+        # 原子占位：避免两个请求同时通过 busy 检查后各起一个 do_install
+        with _state.lock:
+            if _state.busy:
+                self._json({"ok": False, "error": "已有安装任务正在进行"})
+                return
+            _state.busy = True
+        try:
+            threading.Thread(
+                target=do_install,
+                args=(
+                    d,
+                    (data.get("version") or "").strip(),
+                    bool(data.get("autostart", True)),
+                    custom_url,
+                    source_index,
+                ),
+                daemon=True,
+            ).start()
+        except Exception:
+            with _state.lock:
+                _state.busy = False
+            raise
         self._json({"ok": True})
 
     @register_post_route("/api/update")
@@ -108,18 +120,29 @@ class PostExtraRoutesMixin:
         if target_ver == cur_ver:
             self._json({"ok": True, "already_latest": True, "current": cur_ver, "target": target_ver})
             return
-        was_running = server_running()
-        if was_running:
-            with contextlib.suppress(Exception):
-                get_server_proc().stop(wait=10)
-        backup_worlds(d)
-        # 不再在下载前 delete_server：do_install 现在会先下载并校验到暂存目录，
-        # 通过后才并入服务器目录（并保留用户数据）。这样下载/校验失败时
-        # 原服务器仍可正常启动，不会出现"更新失败且没有服务端"的状态。
-        AppContext.instance().console.append(
-            "\n[系统] 正在更新服务器：{} → {}\n".format(cur_ver or "（未知）", target_ver)
-        )
-        threading.Thread(target=do_install, args=(d, target_ver, False), daemon=True).start()
+        _state = AppContext.instance().install_state
+        with _state.lock:
+            if _state.busy:
+                self._json({"ok": False, "error": "已有安装/更新任务正在进行"})
+                return
+            _state.busy = True
+        try:
+            was_running = server_running()
+            if was_running:
+                with contextlib.suppress(Exception):
+                    get_server_proc().stop(wait=10)
+            backup_worlds(d)
+            # 不再在下载前 delete_server：do_install 现在会先下载并校验到暂存目录，
+            # 通过后才并入服务器目录（并保留用户数据）。这样下载/校验失败时
+            # 原服务器仍可正常启动，不会出现"更新失败且没有服务端"的状态。
+            AppContext.instance().console.append(
+                "\n[系统] 正在更新服务器：{} → {}\n".format(cur_ver or "（未知）", target_ver)
+            )
+            threading.Thread(target=do_install, args=(d, target_ver, False), daemon=True).start()
+        except Exception:
+            with _state.lock:
+                _state.busy = False
+            raise
         self._json(
             {
                 "ok": True,
@@ -160,6 +183,9 @@ class PostExtraRoutesMixin:
             return
         d = (data.get("dir") or AppContext.instance().settings.get("server_dir") or "").strip()
         mode = data.get("mode", "server_only")
+        if not is_managed_server_dir(d):
+            self._json({"ok": False, "error": "只能删除已配置或已收录的服务器实例目录"}, code=400)
+            return
         try:
             backup_worlds(d)
             delete_server(d, mode)

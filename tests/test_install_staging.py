@@ -145,10 +145,7 @@ class TestFailedInstallKeepsServer(unittest.TestCase):
             with open(os.path.join(tmp, "server.properties"), "w", encoding="utf-8") as f:
                 f.write("server-name=KeepMe\n")
 
-            with (
-                patch("bedrock_server_manager.install.download_file", side_effect=OSError("network down")),
-                patch("bedrock_server_manager.install.server_running", return_value=False),
-            ):
+            with patch("bedrock_server_manager.install.download_file", side_effect=OSError("network down")):
                 do_install(tmp, "1.21.0.03", autostart=False)
 
             self.assertTrue(os.path.isfile(exe), "下载失败后服务器程序被删除了")
