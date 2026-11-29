@@ -983,7 +983,6 @@ class TestSelectServerDir(_Base):
 
     def test_success_sets_settings_and_history(self):
         self._patch(install, "detect_server_version", mock.MagicMock(return_value="1.21.0.03"))
-        self._patch(install, "server_running", mock.MagicMock(return_value=False))
         ok, err, info = install.select_server_dir(self.server)
         self.assertTrue(ok, err)
         self.assertEqual(info["dir"], self.server)
@@ -995,7 +994,6 @@ class TestSelectServerDir(_Base):
     def test_detected_version_empty_keeps_old_value(self):
         self.ctx.settings["installed_version"] = "1.20.0.1"
         self._patch(install, "detect_server_version", mock.MagicMock(return_value=""))
-        self._patch(install, "server_running", mock.MagicMock(return_value=False))
         ok, _err, info = install.select_server_dir(self.server)
         self.assertTrue(ok)
         self.assertEqual(info["installed_version"], "1.20.0.1")
@@ -1013,49 +1011,35 @@ class TestSelectServerDir(_Base):
         self.assertIn(SERVER_EXE, err)
         self.assertIsNone(info)
 
-    def test_running_server_on_other_dir_is_stopped(self):
+    def test_running_server_on_other_dir_is_not_stopped(self):
+        """多实例并行：切换当前目录不应停止其它实例。"""
         proc = mock.MagicMock()
         proc.server_dir = os.path.join(self.tmp, "other")
-        self._patch(install, "server_running", mock.MagicMock(return_value=True))
         self._patch(install, "get_server_proc", mock.MagicMock(return_value=proc))
         self._patch(install, "detect_server_version", mock.MagicMock(return_value=""))
         ok, _err, _info = install.select_server_dir(self.server)
         self.assertTrue(ok)
-        proc.stop.assert_called_once()
+        proc.stop.assert_not_called()
+        self.assertEqual(self.ctx.settings["server_dir"], self.server)
 
     def test_running_server_on_same_dir_is_not_stopped(self):
         proc = mock.MagicMock()
         proc.server_dir = self.server
-        self._patch(install, "server_running", mock.MagicMock(return_value=True))
         self._patch(install, "get_server_proc", mock.MagicMock(return_value=proc))
         self._patch(install, "detect_server_version", mock.MagicMock(return_value=""))
         ok, _err, _info = install.select_server_dir(self.server)
         self.assertTrue(ok)
         proc.stop.assert_not_called()
 
-    def test_stop_failure_does_not_block_switch(self):
+    def test_switch_succeeds_even_if_other_instance_running(self):
         proc = mock.MagicMock()
         proc.server_dir = os.path.join(self.tmp, "other")
-        proc.stop.side_effect = OSError("cannot stop")
-        self._patch(install, "server_running", mock.MagicMock(return_value=True))
         self._patch(install, "get_server_proc", mock.MagicMock(return_value=proc))
         self._patch(install, "detect_server_version", mock.MagicMock(return_value=""))
         ok, _err, _info = install.select_server_dir(self.server)
         self.assertTrue(ok)
         self.assertEqual(self.ctx.settings["server_dir"], self.server)
-
-    def test_stop_and_logging_failure_still_switches(self):
-        """停止服务器失败、连日志都写不了时，目录切换仍然要继续。"""
-        proc = mock.MagicMock()
-        proc.server_dir = os.path.join(self.tmp, "other")
-        proc.stop.side_effect = OSError("cannot stop")
-        self._patch(install, "server_running", mock.MagicMock(return_value=True))
-        self._patch(install, "get_server_proc", mock.MagicMock(return_value=proc))
-        self._patch(install, "detect_server_version", mock.MagicMock(return_value=""))
-        with mock.patch("bedrock_server_manager.app_logger.get_app_logger", side_effect=RuntimeError("no logger")):
-            ok, _err, _info = install.select_server_dir(self.server)
-        self.assertTrue(ok)
-        self.assertEqual(self.ctx.settings["server_dir"], self.server)
+        proc.stop.assert_not_called()
 
 
 # ===========================================================================

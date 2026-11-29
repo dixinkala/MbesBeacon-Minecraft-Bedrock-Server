@@ -362,7 +362,7 @@ class Handler(
                 safe_log_exception("handler", f"_shutdown_later 忽略异常: {e}", "warning")
                 self._log(f"停止定时任务调度器失败: {e}")
 
-            # 1. 停止服务器进程
+            # 1. 停止服务器进程（先当前实例，再兜底停止所有实例）
             try:
                 server_proc = ctx.server_proc
                 if server_proc and server_proc.running:
@@ -371,6 +371,12 @@ class Handler(
             except Exception as e:
                 safe_log_exception("handler", f"_shutdown_later 忽略异常: {e}", "warning")
                 self._log(f"停止服务器进程失败: {e}")
+            try:
+                from ..server import stop_all_instances
+
+                stop_all_instances(wait=8)
+            except Exception as e:
+                safe_log_exception("handler", f"_shutdown_later 停止全部实例异常: {e}", "warning")
 
             # 2. 停止系统托盘
             try:
@@ -445,24 +451,27 @@ class Handler(
         if token and expected and token.isascii() and expected.isascii() and secrets.compare_digest(token, expected):
             return True
         server_port = _handler_server_port(self)
-        # 校验 Origin
         origin = self.headers.get("Origin", "")
-        if origin:
-            try:
-                parsed = urlparse(origin)
-                if parsed.hostname in _LOCAL_HOSTNAME and (server_port is None or parsed.port == server_port):
-                    return True
-            except Exception as e:
-                safe_log_exception("handler", f"校验 Origin 失败: {e}", "warning")
-        # 校验 Referer
-        referer = self.headers.get("Referer", "")
-        if referer:
-            try:
-                parsed = urlparse(referer)
-                if parsed.hostname in _LOCAL_HOSTNAME and (server_port is None or parsed.port == server_port):
-                    return True
-            except Exception as e:
-                safe_log_exception("handler", f"校验 Referer 失败: {e}", "warning")
+        # Origin/Referer 只在本机直连时作为认证依据。
+        # 远程请求的 Origin/Referer 可以被任意 HTTP 客户端伪造，
+        # 不能据此跳过远程密码/会话校验。
+        if _is_loopback_client(self):
+            if origin:
+                try:
+                    parsed = urlparse(origin)
+                    if parsed.hostname in _LOCAL_HOSTNAME and (server_port is None or parsed.port == server_port):
+                        return True
+                except Exception as e:
+                    safe_log_exception("handler", f"校验 Origin 失败: {e}", "warning")
+            # 校验 Referer
+            referer = self.headers.get("Referer", "")
+            if referer:
+                try:
+                    parsed = urlparse(referer)
+                    if parsed.hostname in _LOCAL_HOSTNAME and (server_port is None or parsed.port == server_port):
+                        return True
+                except Exception as e:
+                    safe_log_exception("handler", f"校验 Referer 失败: {e}", "warning")
         # 远程会话：Cookie 里的会话 token 有效即通过；带 Origin 时必须同源（防 CSRF）
         if remote.enabled():
             session_token = remote.parse_cookie(self.headers.get("Cookie", ""))

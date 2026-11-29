@@ -25,7 +25,7 @@ from .constants import (
     SERVER_EXE,
     VERSION_CACHE_TTL,
 )
-from .server import get_server_proc, server_running
+from .server import get_server_proc
 from .utils import add_server_dir_history, atomic_write_json, detect_servers, save_settings, tr_msg
 from .verify import get_official_version_info, verify_download_full
 from .version_sources import builtin_manifest, fetch_manifest, platform_key
@@ -676,21 +676,13 @@ def select_server_dir(d: str) -> tuple:
         return False, "目录不存在：%s" % (d or "（未指定）"), None
     if not os.path.isfile(os.path.join(d, SERVER_EXE)):
         return False, "该目录未找到 bedrock_server.exe，不是有效的服务器目录", None
-    if server_running():
-        p = get_server_proc()
-        if os.path.normcase(os.path.abspath(p.server_dir)) != os.path.normcase(os.path.abspath(d)):
-            try:
-                p.stop(wait=8)
-            except Exception as e:
-                safe_log_exception("install", f"select_server_dir 忽略异常: {e}", "warning")
-                try:
-                    from .app_logger import get_app_logger
+    # 多实例并行：切换"当前实例"不应停止其它正在运行的实例。
+    # 需要停止时由用户显式点击「停止」。
+    # 通过 activate_instance 统一切换 server_dir 并重绑 console/server_proc，
+    # 避免控制台仍停留在旧实例、日志文件串目录。
+    from .server import activate_instance
 
-                    get_app_logger().warning(f"install.py 停止服务器异常: {e}")
-                except Exception as e:
-                    # 停止旧服务器失败不影响目录切换
-                    safe_log_exception("install", f"select_server_dir 忽略异常: {e}", "warning")
-    settings["server_dir"] = d
+    activate_instance(d)
     add_server_dir_history(d)
     detected_ver = detect_server_version(d)
     if detected_ver:
@@ -1215,6 +1207,13 @@ def do_install(dir_target, version, autostart, custom_url="", source_index=0):
         settings["server_versions"] = versions_map
         add_server_dir_history(dir_target)
         save_settings()
+        # 安装完成后把 AppContext.console/server_proc 指向新目录，避免控制台/日志串到旧实例
+        try:
+            from .server import activate_instance
+
+            activate_instance(dir_target)
+        except Exception as e:
+            safe_log_exception("install", f"activate_instance 忽略异常: {e}", "warning")
         if autostart:
             install_state.log_line(tr_msg(">>> 自动启动服务器...", ">>> Auto-starting server..."))
             try:

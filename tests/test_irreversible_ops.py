@@ -63,7 +63,7 @@ class TestDeleteServer(TestCase):
         self.patches = [
             mock.patch.object(backup, "_get_console", return_value=self.console),
             mock.patch.object(backup, "get_server_proc", return_value=self.proc),
-            mock.patch.object(backup, "resolve_server_dir", return_value=""),
+            mock.patch.object(backup, "resolve_server_dir", return_value=self.server),
         ]
         for patcher in self.patches:
             patcher.start()
@@ -97,6 +97,36 @@ class TestDeleteServer(TestCase):
         with self.assertRaises(RuntimeError):
             backup.delete_server(plain, "full")
         self.assertTrue(os.path.isdir(plain), "非服务器目录不能被 full 删除")
+
+    def test_rejects_unmanaged_dir_even_with_server_exe(self):
+        """未配置/未收录的目录即使含 bedrock_server.exe 也不能删除。"""
+        other = _make_server(self.root, "other")
+        for mode in ("server_only", "full"):
+            with self.assertRaises(RuntimeError):
+                backup.delete_server(other, mode)
+            self.assertTrue(os.path.isdir(other), f"{mode} 不应删除未登记目录")
+
+    def test_managed_dir_requires_server_executable(self):
+        plain = os.path.join(self.root, "configured-empty")
+        os.makedirs(plain)
+        with (
+            mock.patch.object(backup, "resolve_server_dir", return_value=plain),
+            self.assertRaises(RuntimeError),
+        ):
+            backup.delete_server(plain, "server_only")
+
+    def test_is_managed_server_dir_registered_and_failure(self):
+        self.assertFalse(backup.is_managed_server_dir(""))
+        with (
+            mock.patch.object(backup, "resolve_server_dir", return_value=""),
+            mock.patch("bedrock_server_manager.server.instance_dirs", return_value=[{"dir": self.server}]),
+        ):
+            self.assertTrue(backup.is_managed_server_dir(self.server))
+        with (
+            mock.patch.object(backup, "resolve_server_dir", return_value=""),
+            mock.patch("bedrock_server_manager.server.instance_dirs", side_effect=RuntimeError("bad")),
+        ):
+            self.assertFalse(backup.is_managed_server_dir(self.server))
 
     def test_full_deletes_configured_directory(self):
         with mock.patch.object(backup, "resolve_server_dir", return_value=self.server):
@@ -225,6 +255,38 @@ class TestRestoreBackup(TestCase):
         self.assertTrue(os.path.isfile(original), "恢复失败必须保留原存档")
         leftovers = [d for d in os.listdir(self.server) if d.startswith("worlds_restore_tmp_")]
         self.assertEqual(leftovers, [], "回滚后不应残留临时目录")
+
+    def test_restore_success_preserves_unrelated_stale_dir(self):
+        """成功恢复只清理本次临时目录，不删除历史残留副本。"""
+        backup_dir = self._dir_backup()
+        stale = os.path.join(self.server, "worlds_restore_tmp_111")
+        os.makedirs(stale)
+        _write(os.path.join(stale, "keep.txt"), "old")
+        ok, err = backup.restore_backup(backup_dir, self.server)
+        self.assertTrue(ok, err)
+        self.assertTrue(os.path.isdir(stale), "历史残留目录不应被自动删除")
+
+    def test_restore_rename_failure_does_not_touch_worlds(self):
+        """移动 worlds 失败时 worlds 从未被改动，不能用历史残留目录覆盖它。"""
+        backup_dir = self._dir_backup()
+        stale = os.path.join(self.server, "worlds_restore_tmp_222")
+        os.makedirs(stale)
+        _write(os.path.join(stale, "old.txt"), "old")
+        original = os.path.join(self.server, "worlds", "World", "level.dat")
+        real_rename = os.rename
+
+        def fake_rename(src, dst):
+            if os.path.normcase(os.path.abspath(src)) == os.path.normcase(
+                os.path.abspath(os.path.join(self.server, "worlds"))
+            ):
+                raise OSError("rename blocked")
+            return real_rename(src, dst)
+
+        with mock.patch.object(backup.os, "rename", side_effect=fake_rename):
+            ok, _err = backup.restore_backup(backup_dir, self.server)
+        self.assertFalse(ok)
+        self.assertTrue(os.path.isfile(original), "原 worlds 必须保持不变")
+        self.assertTrue(os.path.isdir(stale), "历史残留目录不能被当成回滚源")
 
     def test_stops_running_server_before_restore(self):
         self.proc.running = True

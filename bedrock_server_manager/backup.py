@@ -12,7 +12,26 @@ import zipfile
 from .app_context import AppContext
 from .app_logger import safe_log_exception
 from .server import get_server_proc
-from .utils import is_dangerous_target, is_path_within, resolve_server_dir, tr_msg
+from .utils import is_dangerous_target, is_path_within, resolve_server_dir, resolve_server_exe, tr_msg
+
+
+def is_managed_server_dir(dir_target: str) -> bool:
+    """目录是否为当前配置或已收录的服务器实例（删除操作的唯一允许范围）。"""
+    if not dir_target:
+        return False
+    target = os.path.normcase(os.path.abspath(dir_target))
+    configured = resolve_server_dir()
+    if configured and os.path.normcase(os.path.abspath(configured)) == target:
+        return True
+    try:
+        from .server import instance_dirs
+
+        for entry in instance_dirs():
+            if os.path.normcase(os.path.abspath(entry.get("dir", ""))) == target:
+                return True
+    except Exception as e:
+        safe_log_exception("backup", f"is_managed_server_dir 忽略异常: {e}", "warning")
+    return False
 
 
 def _get_console():
@@ -283,11 +302,18 @@ def restore_backup(backup_path: str, server_dir: str) -> tuple[bool, str]:
             "非法路径，只能恢复备份目录内的备份",
             "Invalid path: only backups inside the backup directory can be restored",
         )
-    # 停止服务器
+    # 只停止"备份所属实例"，不要因为当前活动实例是别的服务器就把它停掉
     try:
         p = get_server_proc()
+        target = os.path.normcase(os.path.abspath(server_dir))
         if p.running:
-            p.stop(wait=10)
+            if os.path.normcase(os.path.abspath(p.server_dir)) == target:
+                p.stop(wait=10)
+            else:
+                from .server import instance_running, stop_instance
+
+                if instance_running(server_dir):
+                    stop_instance(server_dir)
     except Exception as e:
         safe_log_exception("backup", f"操作失败: {e}", "warning")
     worlds_dir = os.path.join(server_dir, "worlds")
@@ -320,10 +346,6 @@ def restore_backup(backup_path: str, server_dir: str) -> tuple[bool, str]:
         # 删除本次创建的临时备份
         if tmp_dir and os.path.isdir(tmp_dir):
             shutil.rmtree(tmp_dir, ignore_errors=True)
-        # 安全兜底：清理所有残留的临时备份目录
-        for d in os.listdir(server_dir):
-            if d.startswith("worlds_restore_tmp_"):
-                shutil.rmtree(os.path.join(server_dir, d), ignore_errors=True)
         console.append(
             tr_msg(
                 "\n[系统] 世界存档已从备份恢复: %s\n",
@@ -344,12 +366,10 @@ def restore_backup(backup_path: str, server_dir: str) -> tuple[bool, str]:
         rollback_note = ""
         try:
             source_tmp = None
+            # 只有本次确实把原 worlds 改名到 tmp_dir 时才需要回滚。
+            # 不能从未知的历史残留目录里随便挑一个覆盖当前 worlds。
             if tmp_dir and os.path.isdir(tmp_dir):
                 source_tmp = tmp_dir
-            else:
-                stale = sorted(d for d in os.listdir(server_dir) if d.startswith("worlds_restore_tmp_"))
-                if stale:
-                    source_tmp = os.path.join(server_dir, stale[0])
 
             if source_tmp:
                 # 1) 把原存档挪到安全名字（此时半成品还占着 worlds，但数据仍完整）
@@ -449,6 +469,11 @@ def delete_server(dir_target, mode):
     # 作用在 C:\Windows 这类目录上）；早期只给 full 加了守卫。
     if mode == "server_only" and is_dangerous_target(dir_target):
         raise RuntimeError(f"拒绝在危险目录上执行 server_only 删除：{dir_target}")
+    # 只允许删除当前配置或注册表中的服务器目录，避免请求体传入任意目录。
+    if not is_managed_server_dir(dir_target):
+        raise RuntimeError(f"只能删除已配置或已收录的服务器实例目录：{dir_target}")
+    if not resolve_server_exe(dir_target):
+        raise RuntimeError(f"目标目录不是有效的服务器目录：{dir_target}")
     if mode == "full":
         from .constants import SERVER_EXE
 

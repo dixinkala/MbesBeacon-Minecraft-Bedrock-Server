@@ -2366,6 +2366,12 @@ class TestHandlerHostAndAuth(_HttpCase):
         self.assertFalse(H.Handler._check_auth(_stub_handler({"Origin": "http://[bad"})))
         self.assertFalse(H.Handler._check_auth(_stub_handler({"Referer": "http://[bad"})))
         self.assertFalse(H.Handler._check_auth(_stub_handler()))
+        # 远程客户端伪造回环 Origin/Referer 不能绕过认证
+        remote_ip = "192.168.1.50"
+        self.assertFalse(H.Handler._check_auth(_stub_handler({"Origin": "http://127.0.0.1:19100"}, ip=remote_ip)))
+        self.assertFalse(
+            H.Handler._check_auth(_stub_handler({"Referer": "http://localhost:19100/index.html"}, ip=remote_ip))
+        )
 
     def test_check_auth_session(self):
         token = remote.sessions.create("192.168.1.20")
@@ -2385,6 +2391,8 @@ class TestHandlerHostAndAuth(_HttpCase):
                 )
             )
             self.assertFalse(H.Handler._check_auth(_stub_handler({"Cookie": "mbes_session=bad"})))
+            # 远程客户端凭有效会话 Cookie 可以通过
+            self.assertTrue(H.Handler._check_auth(_stub_handler({"Cookie": cookie}, ip="192.168.1.20")))
             self.assertFalse(H.Handler._check_auth(_stub_handler({"Cookie": cookie, "Origin": "http://[bad"})))
         with mock.patch.object(remote, "enabled", return_value=False):
             self.assertFalse(H.Handler._check_auth(_stub_handler({"Cookie": cookie})))

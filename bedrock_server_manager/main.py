@@ -138,9 +138,10 @@ def _main():
         # server_dir、installed_version、历史目录、ignore_ssl 等）
         load_settings()
         # 多实例：注册表为空时收录当前目录，并让 ctx 指向当前实例的进程/控制台
-        from .server import sync_active_instance
+        from .server import restore_running_instances, sync_active_instance
 
         sync_active_instance()
+        restore_running_instances()
 
     # windowed(exe无控制台)模式下 stdout/stderr 为 None，需重定向
     if sys.stdout is None:
@@ -270,12 +271,13 @@ def _main():
 
                 # 2. 停止服务器进程
                 try:
-                    from .server import get_server_proc, server_running
+                    from .server import get_server_proc, server_running, stop_all_instances
 
                     if server_running():
                         p = get_server_proc()
                         if p:
                             p.stop(wait=8)
+                    stop_all_instances(wait=8)
                 except Exception as e:
                     print(f"停止服务器进程失败: {e}")
 
@@ -330,6 +332,9 @@ def _main():
             p = get_server_proc()
             if p.running:
                 p.stop(wait=8)
+            from .server import stop_all_instances
+
+            stop_all_instances(wait=8)
         except Exception as e:
             safe_log_exception("main", f"操作失败: {e}", "warning")
         # 释放单实例锁（Windows: 互斥量；Linux: 文件锁）

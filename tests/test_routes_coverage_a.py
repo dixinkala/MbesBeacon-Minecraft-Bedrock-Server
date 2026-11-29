@@ -682,6 +682,18 @@ class TestPostExtraCoreRoutes(_RouteCoverageBase):
             self.assertEqual(data.get("confirm_key"), "confirm_delete")
             self.assertEqual(data.get("confirm_value"), "DELETE")
 
+    def test_server_delete_rejects_unmanaged_dir(self):
+        other = os.path.join(self.tmpdir, "other-server")
+        os.makedirs(other)
+        with open(os.path.join(other, "bedrock_server.exe"), "w", encoding="utf-8") as handle:
+            handle.write("x")
+        status, data = self.post(
+            "/api/server/delete",
+            {"dir": other, "confirm_delete": "DELETE", "mode": "server_only"},
+        )
+        self.assert_failed(status, data, 400)
+        self.assertTrue(os.path.isdir(other), "未登记目录不能被删除")
+
     def test_server_delete_success_clears_active_dir(self):
         versions_map = {os.path.normcase(os.path.abspath(self.server_dir)): "1.21.0.03"}
         self.ctx.settings["server_versions"] = dict(versions_map)

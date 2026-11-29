@@ -499,6 +499,23 @@ def delete_mod(server_dir: str, name: str) -> dict:
     raise LeviLaminaError(f"找不到插件: {name}")
 
 
+def _safe_zip_member(tmp_dir: str, member: str) -> str:
+    """校验 ZIP 成员并返回可安全写入的绝对路径（拒绝盘符/绝对路径/..）。"""
+    member = member.replace("\\", "/")
+    drive, _tail = os.path.splitdrive(member)
+    if drive or member.startswith("/") or ":" in member or ".." in member.split("/"):
+        raise LeviLaminaError(f"插件包含非法路径: {member}")
+    base = os.path.abspath(tmp_dir)
+    dest = os.path.abspath(os.path.join(base, member))
+    try:
+        within = os.path.commonpath([dest, base]) == base
+    except ValueError:
+        within = False
+    if not within:
+        raise LeviLaminaError(f"插件包含非法路径: {member}")
+    return dest
+
+
 def install_mod_zip(server_dir: str, zip_path: str, display_name: str = "") -> dict:
     """安装本地插件包：lip 工作区优先走 lip，否则安全解压到 mods/<名>/。
 
@@ -525,10 +542,7 @@ def install_mod_zip(server_dir: str, zip_path: str, display_name: str = "") -> d
     try:
         with zipfile.ZipFile(zip_path) as zf:
             for info in zf.infolist():
-                member = info.filename.replace("\\", "/")
-                if member.startswith("/") or ".." in member.split("/"):
-                    raise LeviLaminaError(f"插件包含非法路径: {info.filename}")
-                dest = os.path.join(tmp_dir, member)
+                dest = _safe_zip_member(tmp_dir, info.filename)
                 if info.is_dir():
                     os.makedirs(dest, exist_ok=True)
                     continue

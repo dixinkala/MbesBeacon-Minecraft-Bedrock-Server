@@ -197,21 +197,22 @@ class TunnelManager:
             raise TunnelError(f"未知的穿透客户端: {provider}")
         if not command:
             raise TunnelError("请先填写穿透客户端命令")
-        if self.running():
-            raise TunnelError("穿透客户端已在运行，请先停止")
-        argv = build_command(command, port)
-        flags = subprocess.CREATE_NO_WINDOW if IS_WINDOWS else 0
-        try:
-            proc = subprocess.Popen(
-                argv,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                creationflags=flags,
-            )
-        except OSError as exc:
-            raise TunnelError(f"启动失败: {exc}") from exc
+        # 检查与 Popen 必须在同一把锁内，避免并发请求各起一个进程后只剩最后一个被管理
         with self._lock:
+            if self.running():
+                raise TunnelError("穿透客户端已在运行，请先停止")
+            argv = build_command(command, port)
+            flags = subprocess.CREATE_NO_WINDOW if IS_WINDOWS else 0
+            try:
+                proc = subprocess.Popen(
+                    argv,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    creationflags=flags,
+                )
+            except OSError as exc:
+                raise TunnelError(f"启动失败: {exc}") from exc
             self._proc = proc
             self._lines = []
             self._provider = provider

@@ -158,6 +158,16 @@ class TestInstallModZip(TestCase):
                 L.install_mod_zip(tmp, zip_path)
             self.assertFalse(os.path.exists(os.path.join(tmp, "..", "evil.txt")))
 
+    def test_rejects_windows_drive_escape(self):
+        """ZIP 成员带盘符（C:/...）不能借 os.path.join 跳到临时目录之外。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            zip_path = os.path.join(tmp, "evil-drive.zip")
+            target = os.path.join(tmp, "escaped.txt")
+            self._zip(zip_path, {"C:/Users/Public/escaped.txt": "x"})
+            with self.assertRaises(L.LeviLaminaError):
+                L.install_mod_zip(tmp, zip_path)
+            self.assertFalse(os.path.exists(target))
+
     def test_duplicate_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             zip_path = os.path.join(tmp, "Dup.zip")
