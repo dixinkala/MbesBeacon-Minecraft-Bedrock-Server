@@ -41,9 +41,16 @@ if (-not (Test-Path $ExePath)) {
     Write-Host "[ERROR] EXE not found: $ExePath"
     exit 1
 }
+$storeCert = $null
 if (-not (Test-Path $CertPath)) {
-    Write-Host "[ERROR] Cert not found: $CertPath"
-    exit 1
+    $storeCert = Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert -ErrorAction SilentlyContinue |
+        Where-Object { $_.HasPrivateKey } | Select-Object -First 1
+    if (-not $storeCert) {
+        Write-Host "[ERROR] Cert not found: $CertPath"
+        Write-Host "[ERROR] No code-signing certificate with private key found in CurrentUser\My"
+        exit 1
+    }
+    Write-Host "[OK] Using code-signing certificate from CurrentUser store: $($storeCert.Subject)"
 }
 
 # Get certificate password from environment variable or parameter
@@ -51,10 +58,10 @@ if (-not $CertPass) {
     $CertPass = $env:CERT_PASS
 }
 
-# Try to import cert
+# Try to import cert (unless a certificate was already loaded from CurrentUser store)
 Write-Host "Importing certificate..."
-$cert = $null
-
+$cert = $storeCert
+if (-not $cert) {
 # Try empty password first
 try {
     $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2
@@ -71,6 +78,7 @@ try {
             Write-Host "[ERROR] Password from CERT_PASS is incorrect"
         }
     }
+}
 }
 
 if (-not $cert) {

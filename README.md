@@ -220,6 +220,7 @@ python -m PyInstaller --noconfirm --clean BedrockServerManager.spec
 
 # 打包产物在 dist/MbesBeacon.exe
 # 也可直接运行 .\build.ps1；成功后会在同目录生成 MbesBeacon.exe.sha256
+# CI：在仓库 Secrets 配置 MBES_CERT_PFX_BASE64（PFX 的 Base64）与 MBES_CERT_PASS 后，Release 构建会自动签名
 ```
 
 ---

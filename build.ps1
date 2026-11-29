@@ -135,6 +135,30 @@ if (-not $SkipSign) {
     }
 }
 
+# Fallback: a code-signing certificate installed in CurrentUser\My
+# (create_cert.ps1 imports it there, so no PFX file is required).
+if (-not $signed -and -not $signingFailed) {
+    $storeCert = Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert -ErrorAction SilentlyContinue |
+        Where-Object { $_.HasPrivateKey } | Select-Object -First 1
+    if ($storeCert) {
+        Write-Host "  Found code-signing certificate in CurrentUser store: $($storeCert.Subject)"
+        try {
+            $signature = Set-AuthenticodeSignature -FilePath $exePath -Certificate $storeCert `
+                -TimestampServer "http://timestamp.digicert.com" -HashAlgorithm SHA256
+            if ($signature.Status -eq "Valid" -or $signature.Status -eq "UnknownError") {
+                Write-Host "  [SUCCESS] EXE signed with CurrentUser certificate (SHA256 + RFC3161 timestamp)"
+                $signed = $true
+            } else {
+                Write-Host "  [ERROR] Signature failed: $($signature.StatusMessage)"
+                $signingFailed = $true
+            }
+        } catch {
+            Write-Host "  [ERROR] Signature failed: $_"
+            $signingFailed = $true
+        }
+    }
+}
+
 if (-not $signed) {
     Write-Host "  [TIP] No certificate found, skipping digital signature"
     Write-Host "  [TIP] SmartScreen warning will appear on first run"
