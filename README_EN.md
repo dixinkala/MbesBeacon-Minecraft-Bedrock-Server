@@ -169,6 +169,8 @@ The official Minecraft Bedrock dedicated server (BDS) is distributed only as a Z
    - Step 3: Start the install
 4. The server starts automatically after installation
 
+> Each Release also ships `MbesBeacon.exe.sha256`. After downloading, compare it with `Get-FileHash .\MbesBeacon.exe -Algorithm SHA256` (Windows) or `sha256sum MbesBeacon.exe` (Linux).
+
 > **Note**: On first run Windows SmartScreen may warn "Windows protected your PC". Click "More info" → "Run anyway". This is an open-source local tool that runs only on your machine and uploads nothing.
 
 ### Method 2: Run from source (Windows / Linux)
@@ -217,6 +219,7 @@ pip install pyinstaller
 python -m PyInstaller --noconfirm --clean BedrockServerManager.spec
 
 # The build output is at dist/MbesBeacon.exe
+# You can also run .\build.ps1; it writes MbesBeacon.exe.sha256 next to the EXE
 ```
 
 ---
@@ -473,7 +476,11 @@ MbesBeacon-Minecraft-Bedrock-Server/
 │   ├── test_tunnel.py          # External tunnel client (address/command/lifecycle)
 │   ├── test_builtin_tunnel.py  # Built-in tunnels (downloads/extraction/playit/frp)
 │   ├── test_levilamina.py      # LeviLamina (enable/disable, mods management)
-│   └── test_instances.py       # Parallel instances (registry/switch/isolation)
+│   ├── test_instances.py       # Parallel instances (registry/switch/isolation)
+│   ├── test_multi_instance_isolation.py # Instance isolation (restore/delete/port conflict/stop)
+│   ├── test_multi_instance_restart.py   # Adopt still-running instances after app restart
+│   ├── test_scheduler_resilience.py     # Scheduler thread survives malformed tasks
+│   └── test_tunnel_concurrency.py       # Concurrent tunnel start leaves no orphan process
 ├── docs/                       # Screenshots, demo and wiki sources (12 Chinese + 12 English chapters)
 ├── tools/                      # Dev tools (sync_wiki.py; sync_builtin_versions.py)
 ├── .github/                    # GitHub Actions CI workflows
@@ -502,7 +509,7 @@ MbesBeacon-Minecraft-Bedrock-Server/
 ## Testing
 
 ```bash
-# Python: pytest (coverage gate fail_under=52 — below it the run fails)
+# Python: pytest (coverage gate fail_under=85 — below it the run fails)
 pip install -r requirements-dev.txt
 pytest --cov
 
@@ -522,7 +529,8 @@ MbesBeacon ships with multiple security mechanisms to keep your server and local
 
 | Mechanism | Implementation |
 |----------|----------|
-| **API auth** | Random 32-character token (16 random bytes, constant-time comparison) + Origin/Referer validation + **Host header validation** (blocks DNS rebinding) |
+| **API auth** | Random 32-character token (16 random bytes, constant-time comparison) + Origin/Referer validation (only loopback direct access can authenticate this way) + **Host header validation** (blocks DNS rebinding) |
+| **Release artifact verification** | Every GitHub Release ships `MbesBeacon.exe` plus `.sha256`; CI only publishes from `v*` tags and verifies the tag, `APP_VERSION` and commit match |
 | **Download integrity** | ZIP integrity + SHA256 (TOFU, or an expected hash supplied by the caller; the official source publishes **no** hashes) + official-release version check + signature check (PE on Windows / ELF on Linux) + file size range |
 | **Local data integrity** | `settings.json`, `server.properties`, allowlists and permissions are written with temp file + fsync + atomic replace, so a crash or power loss cannot leave a half-written file |
 | **Download URL validation** | http/https only; localhost, cloud metadata and private/loopback/link-local addresses are rejected (SSRF), including IPv4-mapped IPv6; `user:pass@` disguises and over-long URLs are refused; redirect targets are re-checked |
@@ -541,6 +549,8 @@ MbesBeacon ships with multiple security mechanisms to keep your server and local
 | **Remote CSRF defence** | `HttpOnly` + `SameSite=Strict` cookie; session requests with an Origin header must be same-origin |
 | **Tunnel and plugin commands are local-only** | Tunnel clients and lip / LeviLamina installs or plugin actions can only run on the machine hosting the app |
 | **Third-party tool verification** | lip / playit / frp are downloaded from official GitHub Releases and SHA256-verified; plugin archives are extracted with path-traversal checks |
+
+> A reverse proxy makes forwarded requests appear to come from loopback. If you expose the app through a proxy, do not publish `/api/tunnel/*`, `/api/levilamina/*` or `/api/remote/*` to remote users.
 
 ---
 
@@ -561,7 +571,7 @@ A: Yes. Use the top "Instance" selector and "➕ Add current folder" to register
 
 ### Q: How do I manage the server from my phone or another PC?
 
-A: On the machine running the app open the "🌐 Remote Management" card at the bottom of the Install tab, enable it and set a password, then **restart the app** and open `http://<LAN IP>:19100/` on the other device. Traffic is plain HTTP, so use it on a trusted LAN only; for internet access use a tunnel or reverse proxy, and set a strong password first.
+A: On the machine running the app open the "🌐 Remote Management" card at the bottom of the Install tab, enable it and set a password, then **restart the app** and open `http://<LAN IP>:19100/` on the other device. Traffic is plain HTTP, so use it on a trusted LAN only; for internet access prefer a tunnel. If you use a reverse proxy, enable HTTPS and do not expose `/api/tunnel/*`, `/api/levilamina/*` or `/api/remote/*` to remote users.
 
 ### Q: How do internet friends join (NAT traversal)?
 
