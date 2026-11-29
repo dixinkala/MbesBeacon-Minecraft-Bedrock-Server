@@ -97,8 +97,13 @@ try {
     Write-Host "Signature status: $($signature.Status)"
     if ($signature.Status -eq "Valid") {
         Write-Host "[SUCCESS] Signature successful!"
+    } elseif ($signature.Status -eq "UnknownError") {
+        Write-Host "[WARNING] Signature written, but the certificate is not trusted (self-signed)."
+        Write-Host "Status message: $($signature.StatusMessage)"
     } else {
         Write-Host "Status message: $($signature.StatusMessage)"
+        Write-Host "[ERROR] Signature status is not Valid."
+        exit 1
     }
 } catch {
     Write-Host "[ERROR] Signing failed: $_"
@@ -115,6 +120,11 @@ try {
     Write-Host "Signer: $($verify.SignerCertificate.Subject)"
     if ($verify.Status -eq "Valid") {
         Write-Host "[SUCCESS] Signature verified!"
+    } elseif ($verify.Status -eq "UnknownError") {
+        Write-Host "[WARNING] Signature present but certificate chain is not trusted (self-signed)."
+    } else {
+        Write-Host "[ERROR] Signature verification failed: $($verify.Status)"
+        exit 1
     }
 } catch {
     Write-Host "[ERROR] Verification failed: $_"

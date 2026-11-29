@@ -24,6 +24,8 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bedrock_server_manager as bsm
 
+E2E_PORT = None
+
 
 def api_request(method, path, data=None, token="", retries=2):
     """发送API请求。
@@ -31,7 +33,7 @@ def api_request(method, path, data=None, token="", retries=2):
     连接级错误（``-1``）在整套用例连跑时偶发（端口刚被上一个用例释放、
     或 accept 队列瞬间打满），对这类瞬时故障重试一次；HTTP 错误码不重试。
     """
-    url = f"http://127.0.0.1:{bsm.DEFAULT_PORT}{path}"
+    url = f"http://127.0.0.1:{E2E_PORT or bsm.DEFAULT_PORT}{path}"
     headers = {}
     if token:
         headers["X-API-Token"] = token
@@ -101,11 +103,21 @@ class TestE2EFullWorkflow(unittest.TestCase):
         bsm.settings["server_dir"] = cls.server_dir
         bsm.settings["installed_version"] = "1.21.0.03"
 
-        # 启动HTTP服务器
-        cls.httpd = bsm.ThreadingHTTPServer(("127.0.0.1", bsm.DEFAULT_PORT), bsm.Handler)
+        # 启动HTTP服务器：绑定临时端口，避免与开发机上正在运行的 MbesBeacon 冲突
+        global E2E_PORT
+        cls.httpd = bsm.ThreadingHTTPServer(("127.0.0.1", 0), bsm.Handler)
+        E2E_PORT = cls.httpd.server_port
         cls.server_thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
         cls.server_thread.start()
-        time.sleep(0.5)
+        # 用健康检查等待就绪，不用固定 sleep
+        deadline = time.time() + 10
+        while time.time() < deadline:
+            code, _data = api_request("GET", "/api/health", retries=0)
+            if code == 200:
+                break
+            time.sleep(0.05)
+        else:
+            raise RuntimeError("E2E HTTP 服务器未在 10 秒内就绪")
 
         cls.token = bsm.API_TOKEN
 
@@ -125,7 +137,7 @@ class TestE2EFullWorkflow(unittest.TestCase):
         """关闭HTTP服务器并清理"""
         cls.httpd.shutdown()
         cls.httpd.server_close()
-        time.sleep(0.3)
+        cls.server_thread.join(timeout=5)
         shutil.rmtree(cls.tmpdir, ignore_errors=True)
 
     def test_01_status_endpoint(self):

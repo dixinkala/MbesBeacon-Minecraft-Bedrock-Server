@@ -48,6 +48,10 @@ IMPORTANT = {
     "scheduler.py",
     "console.py",
     "ratelimit.py",
+    # 嵌套模块必须写相对包的完整路径，否则会永远落到默认 80% 门槛
+    "web/handler.py",
+    "web/routes/post_extra.py",
+    "web/routes/server.py",
 }
 #: 入口 / OS 胶水：由冒烟测试覆盖，不做逐文件门槛
 EXEMPT = {"main.py", "tray.py"}
@@ -120,7 +124,19 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Baseline updated: {BASELINE_JSON.relative_to(ROOT)} ({len(measurements)} files)")
         return 0
 
-    baseline = {} if args.strict else load_baseline()
+    # 缺基线时退回严格模式，避免“没有 baseline -> floor=0 -> 永远通过”的假门禁
+    effective_strict = args.strict or not BASELINE_JSON.is_file()
+    if not args.strict and not BASELINE_JSON.is_file():
+        print("[WARN] coverage_baseline.json 不存在，按 --strict 模式检查")
+    baseline = {} if effective_strict else load_baseline()
+
+    # 重要模块必须真实出现在覆盖率报告中：omit/改名不能静默降级
+    missing = sorted(name for name in IMPORTANT if name not in measurements and name not in EXEMPT)
+    if missing:
+        print("\n[FAIL] coverage gate not met: missing important module(s):", file=sys.stderr)
+        for name in missing:
+            print(f"    {name}", file=sys.stderr)
+        return 1
     failures: list[str] = []
     debt: list[tuple[str, float, float]] = []
     rows: list[tuple[str, float, float, str]] = []
@@ -131,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
         pct = measurements[name]
         target = IMPORTANT_TARGET if name in IMPORTANT else DEFAULT_TARGET
         # 债务文件只要求不低于基线（防回退），不直接判失败
-        floor = target if args.strict or pct >= target else baseline.get(name, 0.0)
+        floor = target if effective_strict or pct >= target else baseline.get(name, 0.0)
         if pct + TOLERANCE < floor:
             failures.append(f"{name}: {pct:.1f}% < required {floor:.1f}%")
             status = "FAIL"

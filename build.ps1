@@ -55,6 +55,7 @@ Write-Host ""
 Write-Host "[3/3] Digital Signature..."
 
 $signed = $false
+$signingFailed = $false
 
 if (-not $SkipSign) {
     # Get certificate password
@@ -92,9 +93,11 @@ if (-not $SkipSign) {
                     $signed = $true
                 } else {
                     Write-Host "  [ERROR] Signature failed: $($signature.StatusMessage)"
+                    $signingFailed = $true
                 }
             } catch {
                 Write-Host "  [ERROR] Signature failed: $_"
+                $signingFailed = $true
             }
         }
     }
@@ -121,9 +124,11 @@ if (-not $SkipSign) {
                         $signed = $true
                     } else {
                         Write-Host "  [ERROR] Signature failed: $($signature.StatusMessage)"
+                        $signingFailed = $true
                     }
                 } catch {
                     Write-Host "  [ERROR] Signature failed: $_"
+                    $signingFailed = $true
                 }
             }
         }
@@ -154,7 +159,10 @@ Write-Host "========================================"
 Write-Host ""
 
 $exeFile = Get-Item $exePath
+$sha256 = (Get-FileHash $exePath -Algorithm SHA256).Hash.ToLower()
+"$sha256  $($exeFile.Name)" | Set-Content -Encoding ascii "$exePath.sha256"
 Write-Host "  Output: $($exeFile.Name)"
+Write-Host "  SHA256: $sha256"
 Write-Host "  Size: $([math]::Round($exeFile.Length/1MB, 2)) MB"
 Write-Host "  Version: $($exeFile.VersionInfo.FileVersion)"
 Write-Host "  Product: $($exeFile.VersionInfo.ProductName)"
@@ -164,6 +172,11 @@ if ($signed) {
     Write-Host "  Signature: Signed"
 } else {
     Write-Host "  Signature: Not signed"
+}
+
+if ($signingFailed) {
+    Write-Host "[ERROR] Code signing failed; build artifact is not releasable."
+    exit 1
 }
 
 Write-Host ""

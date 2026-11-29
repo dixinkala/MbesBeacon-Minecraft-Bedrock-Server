@@ -7,17 +7,8 @@ on:
     tags: [ 'v*' ]
   pull_request:
     branches: [ main, develop ]
-  # P3-4：支持手动触发（可跳过 tag 直接构建并发布 Release）
+  # 手动触发只构建，不发布；发布必须由 v* tag 推送触发
   workflow_dispatch:
-    inputs:
-      create_release:
-        description: "创建 Release（手动发布）"
-        type: boolean
-        default: false
-      release_version:
-        description: "Release 版本号（如 v1.0.26）"
-        type: string
-        default: "v1.0.26"
 
 jobs:
   test:
@@ -149,23 +140,33 @@ jobs:
       run: |
         python -m pip install --upgrade pip
         pip install -r requirements.txt
-        pip install pyinstaller
 
     - name: 🔨 构建 EXE
+      env:
+        MBES_NO_UPX: "1"
       run: |
         python -m PyInstaller --noconfirm --clean BedrockServerManager.spec
+
+    - name: 🔐 生成 SHA256 校验文件
+      shell: pwsh
+      run: |
+        $hash = (Get-FileHash "dist\MbesBeacon.exe" -Algorithm SHA256).Hash.ToLower()
+        "$hash  MbesBeacon.exe" | Set-Content -Encoding ascii "dist\MbesBeacon.exe.sha256"
 
     - name: 📦 上传构建产物
       uses: actions/upload-artifact@v7
       with:
         name: MbesBeacon-windows
-        path: dist/MbesBeacon.exe
+        path: |
+          dist/MbesBeacon.exe
+          dist/MbesBeacon.exe.sha256
 
   release:
     name: 发布 Release
     runs-on: windows-latest
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.create_release == 'true')
+    # 只允许 tag 推送发布；手动 dispatch 只构建、不覆盖任何已有 Release
+    if: startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
       actions: read
@@ -176,6 +177,31 @@ jobs:
     # 执行该步骤时报 "not a git repository"。
     - name: 📥 检出代码（许可证声明文件）
       uses: actions/checkout@v4
+      with:
+        ref: ${{ github.ref }}
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: 🛡️ 校验发布来源与版本
+      shell: bash
+      run: |
+        set -euo pipefail
+        TAG="${GITHUB_REF_NAME}"
+        if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::发布 tag 格式非法: $TAG"
+          exit 1
+        fi
+        APP_VER=$(sed -n 's/^APP_VERSION = "\([^"]*\)"/\1/p' bedrock_server_manager/constants.py | head -1)
+        if [ -z "$APP_VER" ] || [ "v$APP_VER" != "$TAG" ]; then
+          echo "::error::tag $TAG 与 APP_VERSION '$APP_VER' 不一致"
+          exit 1
+        fi
+        git fetch --tags --force
+        TAG_SHA=$(git rev-parse "$TAG^{commit}")
+        if [ "$TAG_SHA" != "$GITHUB_SHA" ]; then
+          echo "::error::tag $TAG 指向 $TAG_SHA，但本次构建提交是 $GITHUB_SHA"
+          exit 1
+        fi
 
     - name: 📥 下载构建产物
       uses: actions/download-artifact@v8
@@ -186,9 +212,11 @@ jobs:
     - name: 🚀 创建 Release
       uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
       with:
-        files: dist/MbesBeacon.exe
+        files: |
+          dist/MbesBeacon.exe
+          dist/MbesBeacon.exe.sha256
         generate_release_notes: true
-        tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || github.event.inputs.release_version }}
+        tag_name: ${{ github.ref_name }}
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -198,7 +226,7 @@ jobs:
       shell: bash
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || github.event.inputs.release_version }}
+        TAG: ${{ github.ref_name }}
       run: |
         set -euo pipefail
         body=""
