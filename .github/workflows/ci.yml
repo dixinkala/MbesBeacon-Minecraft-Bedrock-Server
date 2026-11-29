@@ -125,6 +125,10 @@ jobs:
     permissions:
       contents: read
       actions: read
+    env:
+      # 可选：在仓库 Secrets 中配置代码签名证书后自动签名
+      CERT_PFX_BASE64: ${{ secrets.MBES_CERT_PFX_BASE64 }}
+      CERT_PASS: ${{ secrets.MBES_CERT_PASS }}
 
     steps:
     - name: 📥 检出代码
@@ -146,6 +150,31 @@ jobs:
         MBES_NO_UPX: "1"
       run: |
         python -m PyInstaller --noconfirm --clean BedrockServerManager.spec
+
+    - name: 🔐 数字签名（配置证书时）
+      if: env.CERT_PFX_BASE64 != ''
+      shell: pwsh
+      run: |
+        $pfx = Join-Path $env:RUNNER_TEMP "mbes-sign.pfx"
+        try {
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_PFX_BASE64))
+          $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2
+          $cert.Import($pfx, $env:CERT_PASS, [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::Exportable)
+          $sig = Set-AuthenticodeSignature -FilePath "dist\MbesBeacon.exe" -Certificate $cert `
+            -TimestampServer "http://timestamp.digicert.com" -HashAlgorithm SHA256
+          Write-Host "Signature status: $($sig.Status)"
+          if ($sig.Status -notin @("Valid", "UnknownError")) {
+            Write-Error "数字签名失败: $($sig.StatusMessage)"
+            exit 1
+          }
+        } finally {
+          Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+        }
+
+    - name: ⚠️ 未配置签名证书
+      if: env.CERT_PFX_BASE64 == ''
+      shell: pwsh
+      run: Write-Warning "未配置 MBES_CERT_PFX_BASE64，构建产物未签名"
 
     - name: 🔐 生成 SHA256 校验文件
       shell: pwsh

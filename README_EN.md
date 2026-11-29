@@ -220,6 +220,7 @@ python -m PyInstaller --noconfirm --clean BedrockServerManager.spec
 
 # The build output is at dist/MbesBeacon.exe
 # You can also run .\build.ps1; it writes MbesBeacon.exe.sha256 next to the EXE
+# CI: configure repo secrets MBES_CERT_PFX_BASE64 (Base64 PFX) and MBES_CERT_PASS to sign Release builds automatically
 ```
 
 ---
