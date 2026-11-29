@@ -170,6 +170,8 @@ Minecraft 基岩版专用服务器（BDS）的官方发布形式仅为一个 ZIP
    - 第三步：开始安装
 4. 安装完成后自动启动服务器
 
+> Release 同时提供 `MbesBeacon.exe.sha256`。下载后可用 `Get-FileHash .\MbesBeacon.exe -Algorithm SHA256`（Windows）或 `sha256sum MbesBeacon.exe`（Linux）比对，确认文件未被篡改。
+
 > **注意**：首次运行可能弹出 Windows SmartScreen 警告，点击「更多信息」->「仍要运行」即可。本工具为开源本地工具，仅在本机运行，不会上传任何数据。
 
 ### 方式二：从源码运行（Windows / Linux 通用）
@@ -217,6 +219,7 @@ pip install pyinstaller
 python -m PyInstaller --noconfirm --clean BedrockServerManager.spec
 
 # 打包产物在 dist/MbesBeacon.exe
+# 也可直接运行 .\build.ps1；成功后会在同目录生成 MbesBeacon.exe.sha256
 ```
 
 ---
@@ -476,6 +479,10 @@ MbesBeacon-Minecraft-Bedrock-Server/
 │   ├── test_builtin_tunnel.py  # 内置穿透工具（下载校验/解压/playit/frp）
 │   ├── test_levilamina.py      # LeviLamina（加载器启用/禁用、mods 管理）
 │   ├── test_instances.py       # 多实例（注册表/切换/进程与控制台隔离）
+│   ├── test_multi_instance_isolation.py # 多实例隔离（恢复/删除/端口冲突/停止互不影响）
+│   ├── test_multi_instance_restart.py   # 重启后识别仍运行的实例（PID/路径校验）
+│   ├── test_scheduler_resilience.py     # 调度线程健壮性（坏任务不退出）
+│   ├── test_tunnel_concurrency.py       # 穿透客户端并发启动（不产生孤儿进程）
 │   └── js/
 │       └── frontend.test.mjs   # 前端纯函数测试（node:test，零依赖，直接测 web/index.html）
 ├── docs/                       # 界面截图与操作演示（README 引用）
@@ -507,7 +514,7 @@ MbesBeacon-Minecraft-Bedrock-Server/
 ## 测试
 
 ```bash
-# Python：pytest（含覆盖率门禁 fail_under=52，低于阈值即失败）
+# Python：pytest（含覆盖率门禁 fail_under=85，低于阈值即失败）
 pip install -r requirements-dev.txt
 pytest --cov
 
@@ -526,7 +533,8 @@ MbesBeacon 内置多项安全机制，确保服务器和本地数据安全：
 
 | 安全机制 | 实现方式 |
 |----------|----------|
-| **API 认证** | 随机 32 字符 Token（16 字节随机，常量时间比较）+ Origin/Referer 校验 + **Host 头校验**（防 DNS rebinding） |
+| **API 认证** | 随机 32 字符 Token（16 字节随机，常量时间比较）+ Origin/Referer 校验（仅回环直连可作为认证依据）+ **Host 头校验**（防 DNS rebinding） |
+| **发布产物校验** | GitHub Release 同时提供 `MbesBeacon.exe` 与 `.sha256`；CI 仅允许 `v*` tag 发布，并校验 tag、`APP_VERSION` 与 commit 一致 |
 | **本地数据完整性** | `settings.json`、`server.properties`、权限/白名单等以「临时文件 + fsync + 原子替换」写入，避免崩溃/断电造成半文件 |
 | **下载地址校验** | 仅允许 http/https；拒绝 localhost、云元数据与内网/回环/链路本地地址（SSRF）；拒绝 `user:pass@` 伪装与超长 URL；重定向后按最终地址复核 |
 | **下载完整性校验** | ZIP 完整性 + SHA256（TOFU 首次信任，或调用方显式提供的期望哈希；官方**不公开**哈希，故不宣称"官方哈希优先"）+ 版本号是否为官方发行版核对 + 数字签名（Windows：WinVerifyTrust + 签名者校验；Linux：ELF 头校验）+ 文件大小范围 |
@@ -545,6 +553,8 @@ MbesBeacon 内置多项安全机制，确保服务器和本地数据安全：
 | **远程会话防 CSRF** | Cookie `HttpOnly` + `SameSite=Strict`；带 Origin 的会话请求必须同源 |
 | **穿透与插件命令仅本机** | 穿透客户端、lip / LeviLamina 安装与插件操作只能在运行程序的机器上执行 |
 | **第三方工具校验** | lip / playit / frp 只从官方 GitHub Releases 下载并校验 SHA256；插件包解压拒绝路径穿越 |
+
+> 反向代理会让程序把代理转发的请求视为来自本机。若使用反向代理暴露到公网，请不要把 `/api/tunnel/*`、`/api/levilamina/*`、`/api/remote/*` 等本机专用端点开放给远程用户。
 
 ---
 
@@ -569,7 +579,7 @@ A：可以。顶部「实例」下拉 + 「➕ 收录当前目录」把多个服
 
 A：在运行程序的电脑上打开「① 安装服务器」页底部的「🌐 远程管理」，勾选启用并设置密码后**重启程序**，
 然后在其他设备浏览器访问 `http://<局域网IP>:19100/` 用密码登录。
-传输是明文 HTTP，仅建议在可信局域网使用；公网访问请配合内网穿透或反向代理，并先换成强口令。
+传输是明文 HTTP，仅建议在可信局域网使用；公网访问请优先使用内网穿透。若使用反向代理，请启用 HTTPS，并且不要把 `/api/tunnel/*`、`/api/levilamina/*`、`/api/remote/*` 等本机专用端点暴露给远程用户。
 详见 [Wiki 联机与网络](https://github.com/dixinkala/MbesBeacon-Minecraft-Bedrock-Server/wiki/09-network)。
 
 ### Q：怎么让互联网上的玩家连进来（内网穿透）？
