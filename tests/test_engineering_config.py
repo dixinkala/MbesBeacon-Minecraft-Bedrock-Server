@@ -93,7 +93,7 @@ class TestPytestConfig(unittest.TestCase):
         self.assertIn("[tool.coverage.report]", text)
         m = re.search(r"fail_under\s*=\s*(\d+)", text)
         self.assertIsNotNone(m, "未配置覆盖率下限")
-        self.assertGreaterEqual(int(m.group(1)), 50)
+        self.assertEqual(int(m.group(1)), 85, "覆盖率下限必须与当前严格门禁一致")
 
 
 class TestCIConfig(unittest.TestCase):
@@ -116,6 +116,34 @@ class TestCIConfig(unittest.TestCase):
 
     def test_coverage_artifact_name_has_os(self):
         self.assertIn("coverage-report-${{ matrix.os }}-${{ matrix.python-version }}", self.text)
+
+    def test_release_only_from_validated_tag(self):
+        self.assertIn("校验发布来源与版本", self.text)
+        self.assertIn("refs/tags/v", self.text)
+        self.assertIn("APP_VERSION", self.text)
+        self.assertIn("tag_name: ${{ github.ref_name }}", self.text)
+        self.assertNotIn("inputs.create_release", self.text)
+        self.assertNotIn("inputs.release_version", self.text)
+
+    def test_release_publishes_sha256(self):
+        self.assertIn("Get-FileHash", self.text)
+        self.assertIn("MbesBeacon.exe.sha256", self.text)
+
+
+class TestCoverageGateConfig(unittest.TestCase):
+    """逐文件门槛必须覆盖嵌套模块，缺基线时不能静默放行。"""
+
+    def setUp(self):
+        self.text = (REPO / "tools" / "check_coverage.py").read_text(encoding="utf-8")
+
+    def test_nested_important_modules_use_relative_paths(self):
+        self.assertIn('"web/handler.py"', self.text)
+        self.assertIn('"web/routes/post_extra.py"', self.text)
+        self.assertIn("missing important module", self.text)
+
+    def test_missing_baseline_falls_back_to_strict(self):
+        self.assertIn("effective_strict", self.text)
+        self.assertIn("coverage_baseline.json 不存在", self.text)
 
 
 class TestDependabotConfig(unittest.TestCase):

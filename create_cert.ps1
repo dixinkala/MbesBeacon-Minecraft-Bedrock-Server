@@ -109,9 +109,9 @@ if (Test-Path $certPath) {
 }
 Write-Host ""
 Write-Host "Usage:"
-Write-Host "  1. Set environment variable: `$env:CERT_PASS = `"$CertPass`""
+Write-Host "  1. Set environment variable: `$env:CERT_PASS = `"<your-password>`""
 Write-Host "  2. Run build script: .\build.bat"
-Write-Host "  3. Or use sign tool: .\sign_exe.ps1 -CertPass `"$CertPass`""
+Write-Host "  3. Or use sign tool: .\sign_exe.ps1 -CertPass `"<your-password>`""
 Write-Host ""
 Write-Host "Notes:"
 Write-Host "  - This is a self-signed certificate, SmartScreen will still show warning"
