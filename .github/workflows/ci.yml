@@ -205,7 +205,7 @@ jobs:
     # 因此必须先 checkout；早期 release job 没 checkout，导致 v1.0.26 首次在 tag 上
     # 执行该步骤时报 "not a git repository"。
     - name: 📥 检出代码（许可证声明文件）
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         ref: ${{ github.ref }}
         fetch-depth: 0
