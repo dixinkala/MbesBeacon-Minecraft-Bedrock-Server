@@ -55,7 +55,10 @@ class TestFetchManifestOrder(unittest.TestCase):
         return _Resp(json.dumps(payload).encode("utf-8"))
 
     def test_primary_success_skips_fallback(self):
-        payload = {"windows": {"stable": "1.0.0.1"}, "linux": {"stable": "1.0.0.1"}}
+        payload = {
+            "windows": {"stable": "1.0.0.1", "versions": ["1.0.0.1"]},
+            "linux": {"stable": "1.0.0.1", "versions": ["1.0.0.1"]},
+        }
         urls = []
 
         def fake_urlopen(req, timeout=None, context=None):
@@ -69,7 +72,10 @@ class TestFetchManifestOrder(unittest.TestCase):
         self.assertEqual(data["windows"]["stable"], "1.0.0.1")
 
     def test_falls_back_when_primary_fails(self):
-        payload = {"windows": {"stable": "1.0.0.2"}, "linux": {"stable": "1.0.0.2"}}
+        payload = {
+            "windows": {"stable": "1.0.0.2", "versions": ["1.0.0.2"]},
+            "linux": {"stable": "1.0.0.2", "versions": ["1.0.0.2"]},
+        }
 
         def fake_urlopen(req, timeout=None, context=None):
             if "primary" in req.full_url:
@@ -90,15 +96,48 @@ class TestFetchManifestOrder(unittest.TestCase):
     def test_malformed_manifest_is_skipped(self):
         payload = {"unexpected": True}
 
+        full = {
+            "windows": {"stable": "1.0.0.3", "versions": ["1.0.0.3"]},
+            "linux": {"stable": "1.0.0.3", "versions": ["1.0.0.3"]},
+        }
+
         def fake_urlopen(req, timeout=None, context=None):
             if "primary" in req.full_url:
                 return self._response(payload)
-            return self._response({"windows": {"stable": "1.0.0.3"}, "linux": {"stable": "1.0.0.3"}})
+            return self._response(full)
 
         with patch.object(version_sources.urllib.request, "urlopen", side_effect=fake_urlopen):
             data, source = version_sources.fetch_manifest(urls=("https://primary/x", "https://fallback/x"))
         self.assertEqual(source, "https://fallback/x")
         self.assertEqual(data["windows"]["stable"], "1.0.0.3")
+
+    def test_half_manifest_is_skipped(self):
+        half = {"windows": {"stable": "1.0.0.4", "versions": ["1.0.0.4"]}}
+        full = {
+            "windows": {"stable": "1.0.0.5", "versions": ["1.0.0.5"]},
+            "linux": {"stable": "1.0.0.5", "versions": ["1.0.0.5"]},
+        }
+
+        def fake_urlopen(req, timeout=None, context=None):
+            return self._response(half if "primary" in req.full_url else full)
+
+        with patch.object(version_sources.urllib.request, "urlopen", side_effect=fake_urlopen):
+            data, source = version_sources.fetch_manifest(urls=("https://primary/x", "https://fallback/x"))
+        self.assertEqual(source, "https://fallback/x")
+        self.assertEqual(data["windows"]["stable"], "1.0.0.5")
+
+    def test_version_metadata_falls_back_to_preview_dir(self):
+        platform = version_sources.platform_key()
+
+        def fake_urlopen(req, timeout=None, context=None):
+            if f"/{platform}/" in req.full_url:
+                raise OSError("stable metadata missing")
+            return self._response({"version": "1.2.3.4", "platform": platform, "download_url": "https://meta/x.zip"})
+
+        with patch.object(version_sources.urllib.request, "urlopen", side_effect=fake_urlopen):
+            metadata, source = version_sources.fetch_version_metadata("1.2.3.4")
+        self.assertEqual(metadata["download_url"], "https://meta/x.zip")
+        self.assertIn(f"{platform}_preview", source)
 
 
 class TestBuiltinSnapshot(unittest.TestCase):
@@ -144,6 +183,24 @@ class TestInstallFallbacks(unittest.TestCase):
         self.assertEqual(stable, expected)
         self.assertEqual(preview, [])
         self.assertTrue(source)
+
+    def test_version_candidates_include_metadata_and_preview(self):
+        metadata = {"version": "1.2.3.4", "download_url": "https://meta/1.2.3.4.zip"}
+        with patch.object(install, "fetch_version_metadata", return_value=(metadata, "https://meta")):
+            candidates = install._version_download_candidates("1.2.3.4")
+        urls = [url for _name, url in candidates]
+        self.assertEqual(
+            urls[0],
+            f"https://www.minecraft.net/bedrockdedicatedserver/bin-{install.PLATFORM_TAG}/bedrock-server-1.2.3.4.zip",
+        )
+        self.assertIn("https://meta/1.2.3.4.zip", urls)
+        self.assertTrue(any("preview" in url for url in urls))
+
+    def test_version_candidates_rotate_with_source_index(self):
+        with patch.object(install, "fetch_version_metadata", return_value=({}, "")):
+            candidates = install._version_download_candidates("1.2.3.4", source_index=1)
+        self.assertIn("minecraft.net", candidates[0][1])
+        self.assertNotIn("www.minecraft.net", candidates[0][1])
 
     def test_builtin_used_when_all_online_sources_fail(self):
         with (

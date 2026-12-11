@@ -22,8 +22,30 @@ from .constants import FALLBACK_VERSIONS_JSON_URL, IS_WINDOWS, VERSIONS_JSON_URL
 
 #: 依次尝试的清单地址（顺序即优先级）
 MANIFEST_URLS = (VERSIONS_JSON_URL, FALLBACK_VERSIONS_JSON_URL)
+#: per-version 元数据根地址（与上游 Bedrock-OSS 目录结构一致）
+METADATA_BASE_URL = "https://raw.githubusercontent.com/dixinkala/mbesbeacon-bds-versions/main"
 
 _USER_AGENT = "Mozilla/5.0 MbesBeacon"
+
+
+def _ssl_context(ignore_ssl: bool):
+    ctx = ssl.create_default_context()
+    if ignore_ssl:
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+    return ctx
+
+
+def _valid_manifest(data: dict) -> bool:
+    """清单必须同时包含 Windows/Linux，且两边都有非空 versions。"""
+    for platform in ("windows", "linux"):
+        info = data.get(platform)
+        if not isinstance(info, dict):
+            return False
+        versions = info.get("versions")
+        if not isinstance(versions, list) or not versions:
+            return False
+    return True
 
 
 def platform_key() -> str:
@@ -42,22 +64,54 @@ def fetch_manifest(ignore_ssl: bool = False, timeout: int = 20, urls: tuple = MA
     Returns:
         tuple: ``(manifest, source_url)``；全部失败时返回 ``({}, "")``
     """
-    ctx = ssl.create_default_context()
-    if ignore_ssl:
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
+    ctx = _ssl_context(ignore_ssl)
     for url in urls:
         try:
             req = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
             with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
                 data = json.loads(resp.read().decode("utf-8", "ignore"))
-            if isinstance(data, dict) and any(isinstance(data.get(p), dict) for p in ("windows", "linux")):
+            if isinstance(data, dict) and _valid_manifest(data):
                 return data, url
             safe_log_exception("version_sources", f"清单格式异常，跳过: {url}", "warning")
         except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, json.JSONDecodeError, OSError) as exc:
             safe_log_exception("version_sources", f"获取清单失败 {url}: {exc}", "warning")
         except Exception as exc:
             safe_log_exception("version_sources", f"获取清单异常 {url}: {exc}", "warning")
+    return {}, ""
+
+
+def fetch_version_metadata(
+    version: str,
+    ignore_ssl: bool = False,
+    timeout: int = 10,
+) -> tuple[dict, str]:
+    """读取某个版本的 per-version 元数据。
+
+    自建清单按上游同构目录保存 ``windows/<version>.json`` 与
+    ``windows_preview/<version>.json``（Linux 同理）；先试稳定版目录，再试
+    预览版目录。失败时返回 ``({}, "")``，调用方继续用 CDN 模板兜底。
+    """
+    platform = platform_key()
+    ctx = _ssl_context(ignore_ssl)
+    for folder in (platform, f"{platform}_preview"):
+        url = f"{METADATA_BASE_URL}/{folder}/{version}.json"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
+            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+                data = json.loads(resp.read().decode("utf-8", "ignore"))
+            if (
+                isinstance(data, dict)
+                and str(data.get("version") or "") == version
+                and str(data.get("platform") or "") == platform
+                and isinstance(data.get("download_url"), str)
+                and data["download_url"].startswith("https://")
+            ):
+                return data, url
+            safe_log_exception("version_sources", f"版本元数据格式异常，跳过: {url}", "warning")
+        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, json.JSONDecodeError, OSError) as exc:
+            safe_log_exception("version_sources", f"获取版本元数据失败 {url}: {exc}", "debug")
+        except Exception as exc:
+            safe_log_exception("version_sources", f"获取版本元数据异常 {url}: {exc}", "warning")
     return {}, ""
 
 
