@@ -8,6 +8,7 @@ import importlib.util
 import json
 import pathlib
 import re
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -226,20 +227,57 @@ class TestDocsMentionSelfHosted(unittest.TestCase):
 class TestSyncTool(unittest.TestCase):
     """tools/sync_builtin_versions.py 必须能渲染出当前快照"""
 
-    def test_render_matches_committed_snapshot(self):
+    def _load_module(self):
         module_path = REPO / "tools" / "sync_builtin_versions.py"
         spec = importlib.util.spec_from_file_location("sync_builtin_versions", module_path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        manifest = {
+        return module
+
+    def _manifest(self):
+        return {
             "windows": BUILTIN_VERSIONS["windows"],
             "linux": BUILTIN_VERSIONS["linux"],
         }
-        rendered = module.render(manifest)
+
+    def test_render_matches_committed_snapshot(self):
+        module = self._load_module()
+        rendered = module.render(self._manifest())
         committed = (REPO / "bedrock_server_manager" / "builtin_versions.py").read_text(encoding="utf-8")
         # 快照日期是生成当天，比较时忽略这一行
         strip = lambda text: re.sub(r'BUILTIN_VERSIONS_SNAPSHOT = "[^"]*"', "", text)  # noqa: E731
         self.assertEqual(strip(rendered), strip(committed))
+
+    def test_check_ignores_snapshot_date(self):
+        """快照内容相同、仅日期不同时，--check 必须返回 0。"""
+        module = self._load_module()
+        manifest = self._manifest()
+        with tempfile.TemporaryDirectory() as tmp:
+            target = pathlib.Path(tmp) / "builtin_versions.py"
+            source = pathlib.Path(tmp) / "versions.json"
+            rendered = module.render(manifest)
+            old_date = module.SNAPSHOT_DATE_RE.sub(
+                'BUILTIN_VERSIONS_SNAPSHOT = "2000-01-01"',
+                rendered,
+            )
+            target.write_text(old_date, encoding="utf-8")
+            source.write_text(json.dumps(manifest), encoding="utf-8")
+            with patch.object(module, "TARGET", target):
+                self.assertEqual(module.main(["--check", "--from", str(source)]), 0)
+
+    def test_check_detects_content_change(self):
+        """只有日期不同不算落后；版本内容变化才返回 1。"""
+        module = self._load_module()
+        manifest = self._manifest()
+        changed = json.loads(json.dumps(manifest))
+        changed["windows"]["versions"].append("0.0.0.1")
+        with tempfile.TemporaryDirectory() as tmp:
+            target = pathlib.Path(tmp) / "builtin_versions.py"
+            source = pathlib.Path(tmp) / "versions.json"
+            target.write_text(module.render(manifest), encoding="utf-8")
+            source.write_text(json.dumps(changed), encoding="utf-8")
+            with patch.object(module, "TARGET", target):
+                self.assertEqual(module.main(["--check", "--from", str(source)]), 1)
 
 
 if __name__ == "__main__":
