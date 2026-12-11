@@ -1,0 +1,49 @@
+name: Manifest drift
+
+on:
+  schedule:
+    # 每天检查一次内置快照是否落后于线上版本清单
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: 检查内置快照
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 📥 检出代码
+        uses: actions/checkout@v7
+
+      - name: 🐍 设置 Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: 🔍 检查快照是否落后
+        id: check
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if python tools/sync_builtin_versions.py --check; then
+              exit 0
+            fi
+            echo "第 ${attempt} 次检查失败，稍后重试"
+            sleep $((attempt * 30))
+          done
+          exit 1
+
+      - name: 📝 写入失败摘要
+        if: failure()
+        shell: bash
+        run: |
+          {
+            echo "## 内置快照落后"
+            echo ""
+            echo "运行 \`python tools/sync_builtin_versions.py\`，提交更新后的快照。"
+            echo ""
+            echo "- 工作流：$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } >> "$GITHUB_STEP_SUMMARY"

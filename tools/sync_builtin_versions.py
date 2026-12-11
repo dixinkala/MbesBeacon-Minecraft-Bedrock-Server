@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
+import re
 import sys
 import urllib.request
 from datetime import datetime, timezone
@@ -22,6 +23,22 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 TARGET = ROOT / "bedrock_server_manager" / "builtin_versions.py"
 MANIFEST_URL = "https://raw.githubusercontent.com/dixinkala/mbesbeacon-bds-versions/main/versions.json"
 USER_AGENT = "MbesBeacon (+https://github.com/dixinkala/MbesBeacon-Minecraft-Bedrock-Server)"
+SNAPSHOT_DATE_RE = re.compile(r'BUILTIN_VERSIONS_SNAPSHOT = "[^"]*"')
+
+
+def strip_snapshot_date(text: str) -> str:
+    """移除快照日期行，只比较实际版本内容。
+
+    ``--check`` 不应因为跨天而失败：快照日期每天都会变，但版本数据没变
+    时仍应视为最新。测试与 CI 都使用同一规则。
+    """
+    return SNAPSHOT_DATE_RE.sub('BUILTIN_VERSIONS_SNAPSHOT = ""', text)
+
+
+def snapshot_date(text: str) -> str:
+    """提取快照日期；缺失时返回 ``未知``。"""
+    match = SNAPSHOT_DATE_RE.search(text)
+    return match.group(0).split('"')[1] if match else "未知"
 
 
 def fetch_manifest(source: str) -> dict:
@@ -40,8 +57,8 @@ def fetch_manifest(source: str) -> dict:
     return data
 
 
-def render(manifest: dict) -> str:
-    snapshot = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+def render(manifest: dict, snapshot_date: str | None = None) -> str:
+    snapshot = snapshot_date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     def lines(values: list[str], indent: str = "            ") -> str:
         return "\n".join(f'{indent}"{value}",' for value in values)
@@ -88,8 +105,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.check:
         current = TARGET.read_text(encoding="utf-8") if TARGET.exists() else ""
-        if current == expected:
-            print(f"内置快照已是最新（stable={manifest['windows']['stable']}）")
+        if strip_snapshot_date(current) == strip_snapshot_date(expected):
+            print(f"内置快照内容已是最新（快照日期：{snapshot_date(current)}）")
             return 0
         print(
             f"内置快照落后：请运行 python tools/sync_builtin_versions.py\n"
