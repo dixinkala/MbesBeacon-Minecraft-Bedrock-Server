@@ -28,7 +28,7 @@ from .constants import (
 from .server import get_server_proc
 from .utils import add_server_dir_history, atomic_write_json, detect_servers, save_settings, tr_msg
 from .verify import get_official_version_info, verify_download_full
-from .version_sources import builtin_manifest, fetch_manifest, platform_key
+from .version_sources import builtin_manifest, fetch_manifest, fetch_version_metadata, platform_key
 
 
 class InstallIntegrityError(RuntimeError):
@@ -390,6 +390,42 @@ def _format_download_template(template: str, version: str) -> str:
     return template.replace("{version}", version).replace("{platform}", PLATFORM_TAG)
 
 
+def _version_download_candidates(
+    version: str, ignore_ssl: bool = False, source_index: int = 0
+) -> list[tuple[str, str]]:
+    """为指定版本生成下载候选，去重并保持优先级。
+
+    顺序：稳定版 CDN -> per-version 元数据中的 download_url -> 预览版 CDN。
+    这样稳定版行为不变，预览版在稳定版路径 404 后能切换到正确目录。
+    ``source_index`` 仍用于轮换首个稳定版镜像。
+    """
+    candidates: list[tuple[str, str]] = []
+    seen: set[str] = set()
+
+    def add(name: str, url: str) -> None:
+        if url and url not in seen:
+            seen.add(url)
+            candidates.append((name, url))
+
+    try:
+        start = int(source_index) % len(DOWNLOAD_SOURCES)
+    except (TypeError, ValueError):
+        start = 0
+    stable_sources = DOWNLOAD_SOURCES[start:] + DOWNLOAD_SOURCES[:start]
+    for src in stable_sources:
+        add(src["name"], _format_download_template(src["template"], version))
+
+    metadata, _metadata_source = fetch_version_metadata(version, ignore_ssl=ignore_ssl, timeout=5)
+    if metadata.get("download_url"):
+        add("版本元数据", metadata["download_url"])
+
+    preview_start = start % len(PREVIEW_DOWNLOAD_SOURCES)
+    preview_sources = PREVIEW_DOWNLOAD_SOURCES[preview_start:] + PREVIEW_DOWNLOAD_SOURCES[:preview_start]
+    for src in preview_sources:
+        add(src["name"], _format_download_template(src["template"], version))
+    return candidates
+
+
 # 下载源配置
 # 注意：官方 CDN 支持所有历史版本下载，URL 格式为模板化（{platform} 为 win/linux）
 # 已移除不可用的 "官方备用 (minecraft.net/en-us)" 下载源（所有版本均返回404）
@@ -405,6 +441,23 @@ DOWNLOAD_SOURCES = [
         "template": "https://minecraft.net/bedrockdedicatedserver/bin-{platform}/bedrock-server-{version}.zip",
         "type": "official",
         "description": "Mojang 官方 CDN 备用域名（不带 www），部分网络环境下可能更稳定",
+    },
+]
+
+# 预览版不在 bin-<platform>，官方实际路径是 bin-<platform>-preview。
+# 稳定版会先命中上面的模板；只有稳定版路径失败后才尝试这些预览版路径。
+PREVIEW_DOWNLOAD_SOURCES = [
+    {
+        "name": "官方 CDN 预览版 (www.minecraft.net)",
+        "template": "https://www.minecraft.net/bedrockdedicatedserver/bin-{platform}-preview/bedrock-server-{version}.zip",
+        "type": "official",
+        "description": "Mojang 官方 CDN 的预览版目录",
+    },
+    {
+        "name": "官方 CDN 预览版 (minecraft.net)",
+        "template": "https://minecraft.net/bedrockdedicatedserver/bin-{platform}-preview/bedrock-server-{version}.zip",
+        "type": "official",
+        "description": "Mojang 官方 CDN 的预览版备用域名",
     },
 ]
 
@@ -976,10 +1029,7 @@ def do_install(dir_target, version, autostart, custom_url="", source_index=0):
             install_state.log_line(tr_msg("使用自定义下载地址", "Using custom download URL"))
         elif version:
             install_state.log_line(tr_msg("指定版本: %s", "Specified version: %s", version))
-            for i in range(len(DOWNLOAD_SOURCES)):
-                idx = (source_index + i) % len(DOWNLOAD_SOURCES)
-                src = DOWNLOAD_SOURCES[idx]
-                urls_to_try.append((src["name"], _format_download_template(src["template"], version)))
+            urls_to_try.extend(_version_download_candidates(version, ignore_ssl=ignore_ssl, source_index=source_index))
         else:
             if not (settings.get("_latest") or {}).get("version"):
                 install_state.set(percent=1, text=tr_msg("正在获取最新版本信息...", "Fetching latest version info..."))

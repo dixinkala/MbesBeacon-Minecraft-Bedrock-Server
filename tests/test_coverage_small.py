@@ -30,7 +30,14 @@ class _FakeResponse:
 class TestVersionSources(unittest.TestCase):
     def test_malformed_manifest_is_skipped_then_success(self):
         bad = _FakeResponse(json.dumps({"note": "no platforms"}).encode())
-        good = _FakeResponse(json.dumps({"windows": {"stable": "1.21.0.03", "versions": ["1.21.0.03"]}}).encode())
+        good = _FakeResponse(
+            json.dumps(
+                {
+                    "windows": {"stable": "1.21.0.03", "versions": ["1.21.0.03"]},
+                    "linux": {"stable": "1.21.0.03", "versions": ["1.21.0.03"]},
+                }
+            ).encode()
+        )
         with mock.patch.object(version_sources.urllib.request, "urlopen", side_effect=[bad, good]):
             manifest, url = version_sources.fetch_manifest(urls=["https://a/manifest.json", "https://b/manifest.json"])
         self.assertEqual(url, "https://b/manifest.json")

@@ -1122,6 +1122,7 @@ class TestDoInstall(_Base):
                 official or (lambda v: {"available": True, "known": True, "stable": "1.21.0.03"}),
             )
         )
+        stack.enter_context(mock.patch.object(install, "fetch_version_metadata", return_value=({}, "")))
         for patcher in extra:
             stack.enter_context(patcher)
         install.do_install(target or self.target, version, autostart, custom_url=custom_url, source_index=source_index)
@@ -1280,7 +1281,10 @@ class TestDoInstall(_Base):
         self.assertIn("network down", snap["error"])
         self.assertFalse(snap["done"])
         self.assertFalse(os.path.exists(os.path.join(self.target, install.STAGING_DIRNAME)))
-        self.assertEqual(download.call_count, len(install.DOWNLOAD_SOURCES))
+        self.assertEqual(
+            download.call_count,
+            len(install.DOWNLOAD_SOURCES) + len(install.PREVIEW_DOWNLOAD_SOURCES),
+        )
 
     def test_cancel_during_download_stops_retries(self):
         def _cancel(url, dest, **kwargs):
