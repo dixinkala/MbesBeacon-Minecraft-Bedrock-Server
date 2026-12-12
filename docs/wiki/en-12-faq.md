@@ -31,7 +31,7 @@ A: Forward the UDP port on the router, or use a tunnel; cloud servers also need 
 A: ① Retry; ② tick "Skip SSL verification on network errors"; ③ use a custom download URL pointing at a mirror; ④ confirm `minecraft.net` is reachable.
 
 **Q: The version list will not load?**
-A: The list comes from the [self-hosted manifest](https://github.com/dixinkala/mbesbeacon-bds-versions); if unreachable it falls back to the built-in snapshot. You can also type a version manually or use a custom URL.
+A: The list comes from the [self-hosted manifest](https://github.com/dixinkala/mbesbeacon-bds-versions), the only remote source; if unreachable it falls back to the built-in snapshot, so the list stays at the bundled snapshot version. You can also type a version manually or use a custom URL.
 
 ## Config and data
 

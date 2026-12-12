@@ -596,7 +596,7 @@ A:
 3. Check whether the network can reach minecraft.net
 
 ### Q: The version list won't load / shows very few versions?
-A: The version list comes from the [self-hosted manifest](https://github.com/dixinkala/mbesbeacon-bds-versions) (GitHub Actions scheduled updates, effectively about every 6 hours, plus an external cron trigger); if it cannot be reached the app uses the built-in snapshot. Check GitHub connectivity, or enter a version number manually.
+A: The version list comes from the [self-hosted manifest](https://github.com/dixinkala/mbesbeacon-bds-versions) (GitHub Actions scheduled updates, effectively about every 6 hours, plus an external cron trigger). The self-hosted manifest is the **only remote source**; if it cannot be reached the app uses the built-in snapshot, so the list stays at the version bundled with the release. Check GitHub connectivity, or enter a version number manually.
 
 ### Q: Config changes have no effect?
 A: Config takes effect after a server restart. Click "Stop" then "Start" in the console.

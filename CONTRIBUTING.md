@@ -112,7 +112,7 @@ python -m PyInstaller --noconfirm --clean BedrockServerManager.spec
 ### 版本清单与内置快照
 
 版本列表的来源链：**自建清单**（[`dixinkala/mbesbeacon-bds-versions`](https://github.com/dixinkala/mbesbeacon-bds-versions)）
-→ **内置快照**（`bedrock_server_manager/builtin_versions.py`）。
+→ **内置快照**（`bedrock_server_manager/builtin_versions.py`）。自建清单是唯一的远程来源。
 
 自建清单由它自己的 GitHub Actions 定时更新（实际约 6 小时），并由外部定时触发补足每小时更新；本仓库只负责消费它。当官方发布新版本、
 而内置快照明显落后时（或发版前），刷新快照：
