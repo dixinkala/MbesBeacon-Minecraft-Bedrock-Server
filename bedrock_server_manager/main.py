@@ -17,7 +17,16 @@ from http.server import ThreadingHTTPServer
 from .app_context import AppContext
 from .app_logger import get_app_logger, safe_log_exception
 from .app_update import check_app_update_async
-from .constants import APP_DATA_DIR, APP_MARKER, APP_TITLE, APP_VERSION, DEFAULT_PORT, IS_WINDOWS, LOGS_DIR
+from .constants import (
+    APP_DATA_DIR,
+    APP_MARKER,
+    APP_TITLE,
+    APP_VERSION,
+    DEFAULT_PORT,
+    IS_WINDOWS,
+    LOGS_DIR,
+    ensure_app_dirs,
+)
 from .scheduler import start_scheduler, stop_scheduler
 from .server import get_server_proc, server_running
 from .state import migrate_legacy_data
@@ -118,6 +127,7 @@ def _probe_running_instance():
 
 def _main():
     """程序主入口：单实例检测、启动HTTP服务器、系统托盘、浏览器打开。"""
+    ensure_app_dirs()
     # 迁移旧版本分散的数据到统一目录（仅首次启动执行）
     try:
         migrated = migrate_legacy_data()

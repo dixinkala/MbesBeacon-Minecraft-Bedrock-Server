@@ -986,7 +986,6 @@ def detect_server_version(dir_path):
                                                 versions_map = {}
                                             versions_map[os.path.normcase(os.path.abspath(dir_path))] = ver
                                             settings["server_versions"] = versions_map
-                                            save_settings()
                                             return ver
                                 except Exception as e:
                                     safe_log_exception("install", f"detect_server_version 忽略异常: {e}", "warning")
@@ -1007,7 +1006,6 @@ def detect_server_version(dir_path):
                         versions_map = {}
                     versions_map[os.path.normcase(os.path.abspath(dir_path))] = ver
                     settings["server_versions"] = versions_map
-                    save_settings()
                     return ver
             except Exception as e:
                 safe_log_exception("install", f"操作失败: {e}", "warning")

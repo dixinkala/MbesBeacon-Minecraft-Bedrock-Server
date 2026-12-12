@@ -869,6 +869,12 @@ class TestDetectServerVersion(_Base):
         key = os.path.normcase(os.path.abspath(self.server))
         self.assertEqual(self.ctx.settings["server_versions"][key], "1.21.0.03")
 
+    def test_version_file_detection_does_not_write_settings(self):
+        _write(os.path.join(self.server, "release_notes.txt"), "Bedrock Server 1.21.0.03 released")
+        with mock.patch.object(install, "save_settings") as save:
+            self.assertEqual(install.detect_server_version(self.server), "1.21.0.03")
+        save.assert_not_called()
+
     def test_version_file_without_version_and_unreadable_file(self):
         _write(os.path.join(self.server, "version.txt"), "no version here")
         self.assertEqual(install.detect_server_version(self.server), "")

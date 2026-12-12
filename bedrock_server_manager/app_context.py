@@ -15,6 +15,8 @@ import threading
 import time
 from typing import Any, Optional
 
+from .constants import ensure_app_dirs
+
 
 class AppContext:
     """应用全局状态容器。封装所有模块级全局变量，便于测试和未来重构。
@@ -40,6 +42,7 @@ class AppContext:
 
     def __init__(self) -> None:
         """初始化应用上下文，所有状态初始化为默认值。"""
+        ensure_app_dirs()
         # 运行时状态（自行生成，不再从 state 模块读取）
         self._api_token: str = secrets.token_hex(16)
         self._app_start_time: float = time.time()
