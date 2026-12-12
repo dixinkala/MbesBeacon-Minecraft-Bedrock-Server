@@ -1,6 +1,6 @@
 """从自建版本清单生成内置快照模块（bedrock_server_manager/builtin_versions.py）。
 
-内置快照是离线兜底：自建清单仓库与社区仓库都取不到时，程序用这份数据保证
+内置快照是离线兜底：自建清单仓库取不到时，程序用这份数据保证
 版本下拉框和"是否官方版本"判断仍可用。
 
 用法：
@@ -81,7 +81,7 @@ def render(manifest: dict, snapshot_date: str | None = None) -> str:
         "由 tools/sync_builtin_versions.py 从自建版本清单生成：\n"
         f"    {MANIFEST_URL}\n"
         "\n"
-        "程序在自建清单与社区清单都取不到时使用本快照，保证版本列表与\n"
+        "程序在自建清单取不到时使用本快照，保证版本列表与\n"
         '"是否官方版本"判断仍可用。更新方式：\n'
         "    python tools/sync_builtin_versions.py\n"
         '"""\n'

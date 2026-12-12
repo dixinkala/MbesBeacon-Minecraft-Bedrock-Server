@@ -611,7 +611,7 @@ A：
 3. 检查网络是否能访问 minecraft.net
 
 ### Q：版本列表加载不出来 / 显示版本很少？
-A：版本列表来自[自建清单仓库](https://github.com/dixinkala/mbesbeacon-bds-versions)（GitHub Actions 定时更新（实际约 6 小时）+ 外部定时触发）；取不到时依次回退社区清单与内置快照。可检查网络是否能访问 GitHub，或直接手动输入版本号。
+A：版本列表来自[自建清单仓库](https://github.com/dixinkala/mbesbeacon-bds-versions)（GitHub Actions 定时更新（实际约 6 小时）+ 外部定时触发）；取不到时使用内置快照。可检查网络是否能访问 GitHub，或直接手动输入版本号。
 
 ### Q：修改配置后不生效？
 A：配置需重启服务器后生效。在控制台点「停止」再「启动」即可。
@@ -722,7 +722,6 @@ ruff check .
 
 ## 致谢
 
-- [Bedrock-OSS/BDS-Versions](https://github.com/Bedrock-OSS/BDS-Versions)：社区版本清单（现作为兜底数据源）
 - [playit.gg](https://github.com/playit-cloud/playit-agent)：内置穿透工具（BSD-2-Clause，按需下载）
 - [frp](https://github.com/fatedier/frp)：内置穿透工具（Apache-2.0，按需下载）
 - [LeviLamina](https://github.com/LiteLDev/LeviLamina)：BDS 模组加载器（LGPL-3.0，按需下载）

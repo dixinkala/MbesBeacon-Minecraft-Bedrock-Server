@@ -470,7 +470,7 @@ def _version_key(ver):
 
 
 # 内置版本快照（离线兜底）：由 tools/sync_builtin_versions.py 从自建清单生成。
-# 运行时先取自建清单、再取社区清单，两者都不可达时才用这份快照。
+# 运行时只取自建清单；取不到时才用这份快照。
 _BUILTIN = builtin_manifest()
 VERIFIED_VERSIONS = sorted(
     set(_BUILTIN[platform_key()]["versions"]),
@@ -813,8 +813,8 @@ def get_cached_versions(include_preview=False):
 def fetch_versions_from_manifest(ignore_ssl=False, include_preview=False):
     """从版本清单获取完整版本列表。
 
-    来源链在 :mod:`version_sources` 中定义：自建清单（主）-> 社区清单（兜底），
-    都取不到时返回空列表，由调用方决定是否使用内置快照。
+    来源链在 :mod:`version_sources` 中定义：只读取自建清单，
+    取不到时返回空列表，由调用方决定是否使用内置快照。
 
     下载使用官方 CDN:
     https://www.minecraft.net/bedrockdedicatedserver/bin-{platform}/bedrock-server-{version}.zip
@@ -848,7 +848,7 @@ def _collect_bedrock_versions(ignore_ssl=False, include_preview=False):
     stable_versions = set()
     preview_versions = set()
 
-    # 1) + 2) 自建清单优先，社区清单兜底
+    # 1) 自建清单
     stable_from_manifest, preview_from_manifest, source = fetch_versions_from_manifest(
         ignore_ssl=ignore_ssl, include_preview=include_preview
     )

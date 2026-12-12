@@ -596,7 +596,7 @@ A:
 3. Check whether the network can reach minecraft.net
 
 ### Q: The version list won't load / shows very few versions?
-A: The version list comes from the [self-hosted manifest](https://github.com/dixinkala/mbesbeacon-bds-versions) (GitHub Actions scheduled updates, effectively about every 6 hours, plus an external cron trigger); if it cannot be reached the app falls back to the community manifest and then to the built-in snapshot. Check GitHub connectivity, or enter a version number manually.
+A: The version list comes from the [self-hosted manifest](https://github.com/dixinkala/mbesbeacon-bds-versions) (GitHub Actions scheduled updates, effectively about every 6 hours, plus an external cron trigger); if it cannot be reached the app uses the built-in snapshot. Check GitHub connectivity, or enter a version number manually.
 
 ### Q: Config changes have no effect?
 A: Config takes effect after a server restart. Click "Stop" then "Start" in the console.
@@ -707,6 +707,5 @@ This project is open-sourced under the [MIT License](LICENSE).
 
 ## Acknowledgements
 
-- [Bedrock-OSS/BDS-Versions](https://github.com/Bedrock-OSS/BDS-Versions): community version list (now a fallback source)
 - [Minecraft](https://www.minecraft.net/): Official Minecraft Bedrock dedicated server (BDS)
 - All contributors and users for their feedback and support

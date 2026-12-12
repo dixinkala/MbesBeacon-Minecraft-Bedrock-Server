@@ -26,14 +26,10 @@ SERVER_EXE = "bedrock_server.exe" if IS_WINDOWS else "bedrock_server"
 
 # 下载源 API（官方下载链接 API，返回各平台下载地址）
 LINKS_API = "https://net-secondary.web.minecraft-services.net/api/v1.0/download/links"
-# 版本清单的主来源：自建仓库（GitHub Actions 定时更新，实际约 6 小时；外部定时触发补足每小时）。
-# 清单结构兼容 Bedrock-OSS，只有版本号，不含哈希。
+# 版本清单的唯一联网来源：自建仓库（GitHub Actions 定时更新，实际约 6 小时；外部定时触发补足每小时）。
+# 清单与元数据均由本项目维护，不再读取任何第三方社区清单。
 VERSIONS_JSON_URL = "https://raw.githubusercontent.com/dixinkala/mbesbeacon-bds-versions/main/versions.json"
-# 兜底来源 1：Bedrock-OSS 社区清单（仅当自建仓库不可达时使用）
-# 兜底来源 2：内置快照 builtin_versions.BUILTIN_VERSIONS（完全离线时使用）
-FALLBACK_VERSIONS_JSON_URL = "https://raw.githubusercontent.com/Bedrock-OSS/BDS-Versions/main/versions.json"
-# 旧名保留（等价于兜底来源），避免外部脚本/旧代码引用时断掉
-BDS_VERSIONS_JSON_URL = FALLBACK_VERSIONS_JSON_URL
+# 完全离线时的兜底：内置快照 builtin_versions.BUILTIN_VERSIONS
 # 版本信息缓存时长（秒）
 VERSION_CACHE_TTL = 3600
 # 官方 CDN 模板（bin-win / bin-linux 平台路径）
@@ -79,8 +75,6 @@ __all__ = [
     "PLATFORM_TAG",
     "LINKS_API",
     "VERSIONS_JSON_URL",
-    "FALLBACK_VERSIONS_JSON_URL",
-    "BDS_VERSIONS_JSON_URL",
     "VERSION_CACHE_TTL",
     "CDN_TEMPLATE",
     "APP_DATA_DIR",
