@@ -70,7 +70,7 @@ def fetch_official_versions(timeout: int = 10, force: bool = False) -> dict:
                 }
         return normalized
 
-    # 来源链：自建清单（主）-> 社区清单（兜底）-> 内置快照
+    # 来源链：自建清单 -> 内置快照
     data, source = fetch_manifest(timeout=timeout)
     used_builtin = False
     if not data:

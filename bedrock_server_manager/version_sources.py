@@ -1,12 +1,11 @@
-"""BDS 版本清单来源链。
+"""BDS 版本清单来源。
 
 优先级（逐层兜底）：
 
 1. **自建清单**：``dixinkala/mbesbeacon-bds-versions``（GitHub Actions 定时更新，实际约 6 小时；外部定时触发补足每小时）
-2. **社区清单**：``Bedrock-OSS/BDS-Versions``（自建清单不可达时的备份数据源）
-3. **内置快照**：``builtin_versions.BUILTIN_VERSIONS``（完全离线时使用，随版本同步更新）
+2. **内置快照**：``builtin_versions.BUILTIN_VERSIONS``（完全离线时使用，随版本同步更新）
 
-自建仓库是主来源；社区仓库只作为兜底，程序不再"依赖"它。
+自建仓库是唯一联网来源；不再读取任何第三方社区清单。
 """
 
 from __future__ import annotations
@@ -19,11 +18,11 @@ import urllib.request
 
 from .app_logger import safe_log_exception
 from .builtin_versions import BUILTIN_VERSIONS, BUILTIN_VERSIONS_SNAPSHOT
-from .constants import FALLBACK_VERSIONS_JSON_URL, IS_WINDOWS, VERSIONS_JSON_URL
+from .constants import IS_WINDOWS, VERSIONS_JSON_URL
 
-#: 依次尝试的清单地址（顺序即优先级）
-MANIFEST_URLS = (VERSIONS_JSON_URL, FALLBACK_VERSIONS_JSON_URL)
-#: per-version 元数据根地址（与上游 Bedrock-OSS 目录结构一致）
+#: 自建清单地址（唯一联网来源）
+MANIFEST_URLS = (VERSIONS_JSON_URL,)
+#: per-version 元数据根地址（与自建清单同仓库）
 METADATA_BASE_URL = "https://raw.githubusercontent.com/dixinkala/mbesbeacon-bds-versions/main"
 
 _USER_AGENT = "Mozilla/5.0 MbesBeacon"

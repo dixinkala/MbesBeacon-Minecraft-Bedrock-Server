@@ -1,7 +1,6 @@
-"""版本清单来源链与内置快照的回归测试。
+"""版本清单来源与内置快照的回归测试。
 
-对应待办第 4 项：版本列表使用自建仓库（不再依赖 Bedrock-OSS），
-获取失败有两层兜底（社区清单 -> 内置快照），内置快照需与清单同步。
+版本列表只使用自建仓库；获取失败时回退内置快照，内置快照需与清单同步。
 """
 
 import importlib.util
@@ -14,11 +13,7 @@ from unittest.mock import patch
 
 from bedrock_server_manager import install, verify, version_sources
 from bedrock_server_manager.builtin_versions import BUILTIN_VERSIONS, BUILTIN_VERSIONS_SNAPSHOT
-from bedrock_server_manager.constants import (
-    BDS_VERSIONS_JSON_URL,
-    FALLBACK_VERSIONS_JSON_URL,
-    VERSIONS_JSON_URL,
-)
+from bedrock_server_manager.constants import VERSIONS_JSON_URL
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 
@@ -27,12 +22,10 @@ class TestSourceChainConfig(unittest.TestCase):
     def test_primary_is_self_hosted(self):
         self.assertIn("dixinkala/mbesbeacon-bds-versions", VERSIONS_JSON_URL)
 
-    def test_community_is_only_fallback(self):
-        self.assertIn("Bedrock-OSS/BDS-Versions", FALLBACK_VERSIONS_JSON_URL)
-        self.assertEqual(BDS_VERSIONS_JSON_URL, FALLBACK_VERSIONS_JSON_URL, "旧名应等于兜底地址")
-
-    def test_order_is_primary_then_fallback(self):
-        self.assertEqual(version_sources.MANIFEST_URLS, (VERSIONS_JSON_URL, FALLBACK_VERSIONS_JSON_URL))
+    def test_only_self_hosted_manifest(self):
+        self.assertEqual(version_sources.MANIFEST_URLS, (VERSIONS_JSON_URL,))
+        self.assertNotIn("Bedrock-OSS", VERSIONS_JSON_URL)
+        self.assertNotIn("Bedrock-OSS", version_sources.METADATA_BASE_URL)
 
 
 class TestFetchManifestOrder(unittest.TestCase):
@@ -277,7 +270,7 @@ class TestFrontendFallbackList(unittest.TestCase):
     def test_frontend_text_mentions_self_hosted_manifest(self):
         html = (REPO / "bedrock_server_manager" / "web" / "index.html").read_text(encoding="utf-8")
         self.assertIn("来自自建版本清单", html)
-        self.assertNotIn("Bedrock-OSS 社区仓库获取", html)
+        self.assertNotIn("Bedrock-OSS", html)
 
 
 class TestDocsMentionSelfHosted(unittest.TestCase):

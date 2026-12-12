@@ -3,7 +3,7 @@
 由 tools/sync_builtin_versions.py 从自建版本清单生成：
     https://raw.githubusercontent.com/dixinkala/mbesbeacon-bds-versions/main/versions.json
 
-程序在自建清单与社区清单都取不到时使用本快照，保证版本列表与
+程序在自建清单取不到时使用本快照，保证版本列表与
 "是否官方版本"判断仍可用。更新方式：
     python tools/sync_builtin_versions.py
 """
