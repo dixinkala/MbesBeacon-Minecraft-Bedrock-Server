@@ -29,6 +29,7 @@ from .server import get_server_proc
 from .utils import add_server_dir_history, atomic_write_json, detect_servers, save_settings, tr_msg
 from .verify import get_official_version_info, verify_download_full
 from .version_sources import builtin_manifest, fetch_manifest, fetch_version_metadata, platform_key
+from .versioning import version_sort_key
 
 
 class InstallIntegrityError(RuntimeError):
@@ -463,21 +464,8 @@ PREVIEW_DOWNLOAD_SOURCES = [
 
 
 def _version_key(ver):
-    """将版本号字符串转换为可比较的元组，用于正确排序。
-
-    例如 "1.21.130.3" -> (1, 21, 130, 3)
-    处理不完整版本号，缺失部分补0。
-    """
-    parts = []
-    for p in ver.split("."):
-        try:
-            parts.append(int(p))
-        except ValueError:
-            parts.append(0)
-    # 补齐到4段
-    while len(parts) < 4:
-        parts.append(0)
-    return tuple(parts[:4])
+    """版本排序键；无法严格解析的版本排到最低，不再与 1.20.0 同键。"""
+    return version_sort_key(ver)
 
 
 # 内置版本快照（离线兜底）：由 tools/sync_builtin_versions.py 从自建清单生成。
@@ -575,6 +563,27 @@ def get_latest_server_info(ignore_ssl=False):
         # 兜底：未能匹配平台类型时，尝试从任意平台链接提取版本号并回退到 CDN 模板
         raise RuntimeError(f"未能从官方 API 解析到 {'Windows' if IS_WINDOWS else 'Linux'} 服务端下载地址")
     return {"version": version, "win_url": server_url, "url": server_url}
+
+
+LATEST_CACHE_TTL = 3600
+
+
+def get_cached_latest_info(ignore_ssl=False):
+    """返回最新稳定版信息；``_latest`` 超过 1 小时后强制刷新。"""
+    settings = _get_settings()
+    now = time.time()
+    latest = settings.get("_latest") or {}
+    checked_at = settings.get("_latest_checked_at") or 0
+    try:
+        checked_at = float(checked_at)
+    except (TypeError, ValueError):
+        checked_at = 0
+    if not latest.get("version") or (now - checked_at) >= LATEST_CACHE_TTL:
+        latest = get_latest_server_info(ignore_ssl=ignore_ssl)
+        settings["_latest"] = latest
+        settings["_latest_checked_at"] = now
+        save_settings()
+    return latest
 
 
 def download_file(url, dest, progress_cb=None, cancel_flag=None, ignore_ssl=False, chunk=65536, resume=True):
@@ -1072,8 +1081,7 @@ def do_install(dir_target, version, autostart, custom_url="", source_index=0):
             if not (settings.get("_latest") or {}).get("version"):
                 install_state.set(percent=1, text=tr_msg("正在获取最新版本信息...", "Fetching latest version info..."))
                 install_state.log_line(tr_msg("正在获取最新版本信息...", "Fetching latest version info..."))
-                settings["_latest"] = get_latest_server_info(ignore_ssl=ignore_ssl)
-            latest = settings["_latest"]
+            latest = get_cached_latest_info(ignore_ssl=ignore_ssl)
             version = latest["version"]
             urls_to_try.append(("官方 API", latest["win_url"]))
             for src in DOWNLOAD_SOURCES[1:]:

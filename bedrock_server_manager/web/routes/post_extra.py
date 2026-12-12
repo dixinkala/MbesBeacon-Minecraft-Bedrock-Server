@@ -6,6 +6,7 @@
 import contextlib
 import os
 import threading
+import time
 
 from ... import remote
 from ...app_context import AppContext
@@ -34,6 +35,7 @@ class PostExtraRoutesMixin:
         try:
             info = get_latest_server_info(ignore_ssl=AppContext.instance().settings.get("ignore_ssl", False))
             AppContext.instance().settings["_latest"] = info
+            AppContext.instance().settings["_latest_checked_at"] = time.time()
             self._json({"ok": True, "info": info})
         except Exception as e:
             safe_log_exception("post_extra", f"_post_latest 忽略异常: {e}", "warning")
@@ -112,6 +114,7 @@ class PostExtraRoutesMixin:
             try:
                 info = get_latest_server_info(ignore_ssl=ignore_ssl)
                 AppContext.instance().settings["_latest"] = info
+                AppContext.instance().settings["_latest_checked_at"] = time.time()
                 target_ver = info["version"]
             except Exception as e:
                 safe_log_exception("post_extra", f"_post_update 忽略异常: {e}", "warning")

@@ -18,6 +18,7 @@ import urllib.request
 
 from .app_logger import get_app_logger
 from .constants import APP_DATA_DIR, APP_VERSION, IS_WINDOWS
+from .versioning import parse_version
 
 # GitHub 仓库信息
 GITHUB_REPO = "dixinkala/MbesBeacon-Minecraft-Bedrock-Server"
@@ -42,38 +43,12 @@ _USER_AGENT = "MbesBeacon-Update-Checker/1.0"
 
 
 def _parse_version(version_str):
+    """解析版本字符串为四段整数元组；无法解析返回 None。
+
+    实现已收敛到 :func:`bedrock_server_manager.versioning.parse_version`，与
+    安装模块的版本排序共用同一套严格规则。
     """
-    解析版本字符串为元组，用于比较。
-    支持 "v0.1.0"、"0.1.0"、"0.1.0.0"、"1.0.22.1" 等格式（最多 4 段）。
-
-    仅接受纯数字段。遇到预发布后缀（如 ``1.0.25-beta``）或其他非数字段时
-    返回 None —— 早期实现把它们当作 0，导致 ``1.0.25-beta`` 与 ``1.0.25``
-    解析结果相同，既不提示升级也不提示降级，用户完全收不到更新。
-    版本号无法比较时宁可不提示，也不要给出错误结论。
-
-    Args:
-        version_str: 版本字符串
-
-    Returns:
-        tuple | None: 4 段整数元组；无法解析返回 None
-    """
-    if not version_str:
-        return None
-    v = version_str.strip().lstrip("vV")
-    if not v:
-        return None
-    parts = []
-    for p in v.split("."):
-        # 只接受纯数字段（拒绝 "25-beta"、"25rc1"、空段等）
-        if not p.isdigit():
-            return None
-        parts.append(int(p))
-    if not parts:
-        return None
-    # 补齐到 4 位（第 4 段用于区分 1.0.22 与 1.0.22.1 等构建号差异）
-    while len(parts) < 4:
-        parts.append(0)
-    return tuple(parts[:4])
+    return parse_version(version_str)
 
 
 def _is_newer(latest_version, current_version):

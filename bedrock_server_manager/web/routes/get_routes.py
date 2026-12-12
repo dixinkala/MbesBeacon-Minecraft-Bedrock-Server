@@ -197,6 +197,7 @@ class GetRoutesMixin:
         try:
             info = get_latest_server_info(ignore_ssl=AppContext.instance().settings.get("ignore_ssl", False))
             AppContext.instance().settings["_latest"] = info
+            AppContext.instance().settings["_latest_checked_at"] = time.time()
             self._json({"ok": True, "info": info})
         except Exception as e:
             safe_log_exception("get_routes", f"_get_latest 忽略异常: {e}", "warning")
