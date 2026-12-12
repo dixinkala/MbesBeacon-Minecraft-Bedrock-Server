@@ -562,7 +562,7 @@ def get_latest_server_info(ignore_ssl=False):
     if not server_url:
         # 兜底：未能匹配平台类型时，尝试从任意平台链接提取版本号并回退到 CDN 模板
         raise RuntimeError(f"未能从官方 API 解析到 {'Windows' if IS_WINDOWS else 'Linux'} 服务端下载地址")
-    return {"version": version, "win_url": server_url, "url": server_url}
+    return {"version": version, "url": server_url, "win_url": server_url}
 
 
 LATEST_CACHE_TTL = 3600
@@ -1081,7 +1081,7 @@ def do_install(dir_target, version, autostart, custom_url="", source_index=0):
                 install_state.log_line(tr_msg("正在获取最新版本信息...", "Fetching latest version info..."))
             latest = get_cached_latest_info(ignore_ssl=ignore_ssl)
             version = latest["version"]
-            urls_to_try.append(("官方 API", latest["win_url"]))
+            urls_to_try.append(("官方 API", latest.get("url") or latest.get("win_url") or ""))
             for src in DOWNLOAD_SOURCES[1:]:
                 urls_to_try.append((src["name"], _format_download_template(src["template"], version)))
             install_state.log_line(tr_msg("最新稳定版: %s", "Latest stable version: %s", version))
