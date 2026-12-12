@@ -60,10 +60,14 @@ DANGEROUS_MULTI_COMMANDS = ("whitelist remove", "allowlist remove")
 # 汇总集合
 DANGEROUS_COMMANDS = DANGEROUS_SINGLE_COMMANDS | frozenset(DANGEROUS_MULTI_COMMANDS)
 
-# 确保目录存在
-for _d in (APP_DATA_DIR, LOGS_DIR, CACHE_DIR):
-    with contextlib.suppress(Exception):
-        os.makedirs(_d, exist_ok=True)
+
+# 确保目录存在（显式初始化；导入本模块不应产生文件系统副作用）
+def ensure_app_dirs() -> None:
+    """创建应用数据目录；由应用启动/AppContext 显式调用。"""
+    for _d in (APP_DATA_DIR, LOGS_DIR, CACHE_DIR):
+        with contextlib.suppress(Exception):
+            os.makedirs(_d, exist_ok=True)
+
 
 __all__ = [
     "APP_TITLE",
@@ -82,6 +86,7 @@ __all__ = [
     "APP_DATA_DIR",
     "LOGS_DIR",
     "CACHE_DIR",
+    "ensure_app_dirs",
     "DANGEROUS_SINGLE_COMMANDS",
     "DANGEROUS_MULTI_COMMANDS",
     "DANGEROUS_COMMANDS",
