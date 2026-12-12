@@ -124,6 +124,7 @@ class TestIntegrityFailureAborts(unittest.TestCase):
             mock.patch.object(AppContext, "instance", return_value=fake_ctx),
             mock.patch.object(install, "download_file", side_effect=fake_download) as download,
             mock.patch.object(install, "verify_download_full", return_value=verify_result),
+            mock.patch.object(install, "fetch_version_metadata", return_value=({}, "")),
             mock.patch.object(
                 install,
                 "get_official_version_info",

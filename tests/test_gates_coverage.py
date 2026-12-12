@@ -105,6 +105,22 @@ class TestVerifyDownloadFull(unittest.TestCase):
         res = V.verify_download_full(path, expected_hash=digest, require_signature=False)
         self.assertTrue(res["checks"]["sha256"]["ok"])
 
+    def test_official_sha1_match_passes(self):
+        import hashlib
+
+        path = self._zip(pad=V.MIN_BDS_SIZE + 1024)
+        with open(path, "rb") as f:
+            digest = hashlib.sha1(f.read()).hexdigest()
+        res = V.verify_download_full(path, expected_sha1=digest, require_signature=False)
+        self.assertTrue(res["checks"]["sha1"]["ok"])
+        self.assertTrue(res["ok"], res["errors"])
+
+    def test_official_sha1_mismatch_rejected(self):
+        path = self._zip(pad=V.MIN_BDS_SIZE + 1024)
+        res = V.verify_download_full(path, expected_sha1="0" * 40, require_signature=False)
+        self.assertFalse(res["ok"], "官方 SHA1 不匹配必须拒绝")
+        self.assertFalse(res["checks"]["sha1"]["ok"])
+
     # ---------------- 可执行文件 ----------------
 
     def test_missing_exe_in_zip_rejected(self):
