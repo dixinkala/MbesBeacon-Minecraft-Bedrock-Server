@@ -687,7 +687,9 @@ class TestHttpGetAndLatestInfo(_Base):
         ):
             info = install.get_latest_server_info(ignore_ssl=True)
         self.assertEqual(info["version"], "1.21.0.03")
-        self.assertEqual(info["win_url"], "https://x/bedrock-server-1.21.0.03.zip")
+        self.assertEqual(info["url"], "https://x/bedrock-server-1.21.0.03.zip")
+        # win_url 是旧键，保留兼容
+        self.assertEqual(info["win_url"], info["url"])
 
     def test_latest_server_info_without_matching_link(self):
         payload = {"result": {"links": [{"downloadType": "other", "downloadUrl": "https://x/a.zip"}]}}
@@ -1270,6 +1272,13 @@ class TestDoInstall(_Base):
         self._run(version="", download=download, extra=[mock.patch.object(install, "get_latest_server_info", latest)])
         latest.assert_not_called()
         self.assertEqual(download.call_args.args[0], "https://cache.example/bds.zip")
+
+    def test_empty_version_prefers_url_key(self):
+        self.ctx.settings["_latest"] = {"version": "1.21.0.03", "url": "https://cache.example/new.zip"}
+        self.ctx.settings["_latest_checked_at"] = time.time()
+        download = mock.MagicMock(side_effect=self._download_writing(self._payload()))
+        self._run(version="", download=download)
+        self.assertEqual(download.call_args.args[0], "https://cache.example/new.zip")
 
     def test_source_index_fallback_uses_next_mirror(self):
         download = mock.MagicMock(side_effect=self._download_writing(self._payload()))
