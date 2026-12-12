@@ -176,7 +176,12 @@ class TestInstallHelpers(_Base):
         self.assertEqual(url, f"https://x/{PLATFORM_TAG}/1.2.3.zip")
         self.assertEqual(install._version_key("1.21.130.3"), (1, 21, 130, 3))
         self.assertEqual(install._version_key("1.21"), (1, 21, 0, 0))
-        self.assertEqual(install._version_key("1.x.3.4.5"), (1, 0, 3, 4))
+        self.assertEqual(install._version_key("1.x.3.4.5"), (0, 0, 0, 0))
+        self.assertEqual(install._version_key("1.20.0-beta"), (0, 0, 0, 0))
+        self.assertEqual(
+            sorted(["1.20.0-beta", "1.20.0.1"], key=install._version_key, reverse=True),
+            ["1.20.0.1", "1.20.0-beta"],
+        )
 
     def test_get_settings_console_constants(self):
         self.ctx.settings = {"server_dir": "/x"}
@@ -816,6 +821,27 @@ class TestVersionQueries(_Base):
         self.assertEqual(preview_only, ["1.22.0.1"])
         self.assertTrue(preview_cached)
 
+    def test_latest_info_refreshes_after_ttl(self):
+        self.ctx.settings["_latest"] = {"version": "1.20.0.1"}
+        self.ctx.settings["_latest_checked_at"] = time.time() - install.LATEST_CACHE_TTL - 10
+        fresh = {"version": "1.21.0.1", "win_url": "https://x/new.zip"}
+        with (
+            mock.patch.object(install, "get_latest_server_info", return_value=fresh) as fetch,
+            mock.patch.object(install, "save_settings"),
+        ):
+            result = install.get_cached_latest_info()
+        self.assertEqual(result, fresh)
+        self.assertEqual(fetch.call_count, 1)
+
+    def test_latest_info_uses_fresh_cache(self):
+        cached = {"version": "1.21.0.1", "win_url": "https://x/cached.zip"}
+        self.ctx.settings["_latest"] = cached
+        self.ctx.settings["_latest_checked_at"] = time.time()
+        with mock.patch.object(install, "get_latest_server_info") as fetch:
+            result = install.get_cached_latest_info()
+        self.assertEqual(result, cached)
+        self.assertFalse(fetch.called)
+
 
 # ===========================================================================
 # install.py —— 版本检测 / 目录选择
@@ -1232,6 +1258,7 @@ class TestDoInstall(_Base):
 
     def test_empty_version_uses_cached_latest(self):
         self.ctx.settings["_latest"] = {"version": "1.21.0.03", "win_url": "https://cache.example/bds.zip"}
+        self.ctx.settings["_latest_checked_at"] = time.time()
         download = mock.MagicMock(side_effect=self._download_writing(self._payload()))
         latest = mock.MagicMock()
         self._run(version="", download=download, extra=[mock.patch.object(install, "get_latest_server_info", latest)])

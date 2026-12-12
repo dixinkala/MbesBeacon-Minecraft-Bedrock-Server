@@ -35,7 +35,9 @@ from .routes import (
 _LOCAL_HOSTNAME = frozenset({"127.0.0.1", "localhost", "::1"})
 
 # 请求体上限（字节）：世界/资源包导入走 base64 JSON，正常远小于此值
-MAX_BODY_BYTES = 512 * 1024 * 1024
+# 请求体上限：世界导入等操作会整包读入内存，512MB 峰值过高（JSON/base64
+# 解码会再放大数倍）。128MB 覆盖绝大多数世界包，同时降低远程管理面的 DoS 风险。
+MAX_BODY_BYTES = 128 * 1024 * 1024
 
 # SSE 控制台流的并发上限。
 # 每个 SSE 连接独占一个 HTTP 线程且永不主动结束，无上限时多个标签页
