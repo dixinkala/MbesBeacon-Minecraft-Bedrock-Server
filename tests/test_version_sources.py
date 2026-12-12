@@ -139,6 +139,21 @@ class TestFetchManifestOrder(unittest.TestCase):
         self.assertEqual(metadata["download_url"], "https://meta/x.zip")
         self.assertIn(f"{platform}_preview", source)
 
+    def test_version_metadata_is_cached_per_process(self):
+        version_sources.clear_version_metadata_cache()
+        platform = version_sources.platform_key()
+        calls = []
+
+        def fake_urlopen(req, timeout=None, context=None):
+            calls.append(req.full_url)
+            return self._response({"version": "9.9.9.9", "platform": platform, "download_url": "https://meta/y.zip"})
+
+        with patch.object(version_sources.urllib.request, "urlopen", side_effect=fake_urlopen):
+            first, _ = version_sources.fetch_version_metadata("9.9.9.9")
+            second, _ = version_sources.fetch_version_metadata("9.9.9.9")
+        self.assertEqual(first["download_url"], second["download_url"])
+        self.assertEqual(len(calls), 1)
+
 
 class TestBuiltinSnapshot(unittest.TestCase):
     def test_snapshot_date_format(self):
@@ -189,11 +204,11 @@ class TestInstallFallbacks(unittest.TestCase):
         with patch.object(install, "fetch_version_metadata", return_value=(metadata, "https://meta")):
             candidates = install._version_download_candidates("1.2.3.4")
         urls = [url for _name, url in candidates]
-        self.assertEqual(
-            urls[0],
+        self.assertEqual(urls[0], "https://meta/1.2.3.4.zip")
+        self.assertIn(
             f"https://www.minecraft.net/bedrockdedicatedserver/bin-{install.PLATFORM_TAG}/bedrock-server-1.2.3.4.zip",
+            urls,
         )
-        self.assertIn("https://meta/1.2.3.4.zip", urls)
         self.assertTrue(any("preview" in url for url in urls))
 
     def test_version_candidates_rotate_with_source_index(self):

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import ssl
+import threading
 import urllib.error
 import urllib.request
 
@@ -26,6 +27,14 @@ MANIFEST_URLS = (VERSIONS_JSON_URL, FALLBACK_VERSIONS_JSON_URL)
 METADATA_BASE_URL = "https://raw.githubusercontent.com/dixinkala/mbesbeacon-bds-versions/main"
 
 _USER_AGENT = "Mozilla/5.0 MbesBeacon"
+_METADATA_CACHE: dict[tuple[str, str, bool], tuple[dict, str]] = {}
+_METADATA_CACHE_LOCK = threading.Lock()
+
+
+def clear_version_metadata_cache() -> None:
+    """清空 per-version 元数据缓存（测试或需要强制刷新时使用）。"""
+    with _METADATA_CACHE_LOCK:
+        _METADATA_CACHE.clear()
 
 
 def _ssl_context(ignore_ssl: bool):
@@ -92,6 +101,11 @@ def fetch_version_metadata(
     预览版目录。失败时返回 ``({}, "")``，调用方继续用 CDN 模板兜底。
     """
     platform = platform_key()
+    cache_key = (platform, version, bool(ignore_ssl))
+    with _METADATA_CACHE_LOCK:
+        cached = _METADATA_CACHE.get(cache_key)
+    if cached is not None:
+        return json.loads(json.dumps(cached[0])), cached[1]
     ctx = _ssl_context(ignore_ssl)
     for folder in (platform, f"{platform}_preview"):
         url = f"{METADATA_BASE_URL}/{folder}/{version}.json"
@@ -106,7 +120,9 @@ def fetch_version_metadata(
                 and isinstance(data.get("download_url"), str)
                 and data["download_url"].startswith("https://")
             ):
-                return data, url
+                with _METADATA_CACHE_LOCK:
+                    _METADATA_CACHE[cache_key] = (data, url)
+                return json.loads(json.dumps(data)), url
             safe_log_exception("version_sources", f"版本元数据格式异常，跳过: {url}", "warning")
         except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, json.JSONDecodeError, OSError) as exc:
             safe_log_exception("version_sources", f"获取版本元数据失败 {url}: {exc}", "debug")
