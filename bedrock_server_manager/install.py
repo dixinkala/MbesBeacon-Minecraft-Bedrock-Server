@@ -752,26 +752,52 @@ def select_server_dir(d: str) -> tuple:
     )
 
 
-_versions_cache = {"stable": None, "preview": None, "timestamp": 0}
+_versions_cache = {
+    "stable": {"stable": None, "preview": None, "timestamp": 0.0},
+    "preview": {"stable": None, "preview": None, "timestamp": 0.0},
+}
+_versions_cache_lock = threading.Lock()
+
+
+def _cached_group(key: str, now: float):
+    """读取某个缓存键；返回 ``(stable, preview, from_cache)`` 或 ``None``。"""
+    with _versions_cache_lock:
+        entry = _versions_cache.get(key) or {}
+        if entry.get("stable") is not None and (now - entry.get("timestamp", 0)) < VERSION_CACHE_TTL:
+            return entry["stable"], entry.get("preview") or [], True
+    return None
+
+
+def get_cached_version_groups(include_preview=False):
+    """获取按 stable/preview 分组的缓存版本列表。
+
+    stable 与 preview 各自计时，互不延长有效期；缓存更新时加锁，避免并发
+    请求把时间戳写乱。
+    """
+    key = "preview" if include_preview else "stable"
+    now = time.time()
+    cached = _cached_group(key, now)
+    if cached is not None:
+        return cached
+    try:
+        stable, preview = _collect_bedrock_versions(include_preview=include_preview)
+        with _versions_cache_lock:
+            _versions_cache[key] = {"stable": stable, "preview": preview, "timestamp": now}
+        return stable, preview, False
+    except Exception as e:
+        safe_log_exception("install", f"get_cached_version_groups 忽略异常: {e}", "warning")
+        with _versions_cache_lock:
+            entry = _versions_cache.get(key) or {}
+            if entry.get("stable") is not None:
+                return entry["stable"], entry.get("preview") or [], True
+        return list(FALLBACK_VERSIONS), [], False
 
 
 def get_cached_versions(include_preview=False):
-    """获取缓存的版本列表，过期则重新获取。"""
-    global _versions_cache
-    key = "preview" if include_preview else "stable"
-    now = time.time()
-    if _versions_cache[key] and (now - _versions_cache["timestamp"]) < VERSION_CACHE_TTL:
-        return _versions_cache[key], True
-    try:
-        versions = get_bedrock_versions(include_preview=include_preview)
-        _versions_cache[key] = versions
-        _versions_cache["timestamp"] = now
-        return versions, False
-    except Exception as e:
-        safe_log_exception("install", f"get_cached_versions 忽略异常: {e}", "warning")
-        if _versions_cache[key]:
-            return _versions_cache[key], True
-        return FALLBACK_VERSIONS, False
+    """获取缓存的合并版本列表（兼容旧调用）。"""
+    stable, preview, from_cache = get_cached_version_groups(include_preview=include_preview)
+    merged = stable + (preview if include_preview else [])
+    return sort_version_list(merged), from_cache
 
 
 def fetch_versions_from_manifest(ignore_ssl=False, include_preview=False):
@@ -785,39 +811,40 @@ def fetch_versions_from_manifest(ignore_ssl=False, include_preview=False):
 
     Returns:
         tuple: ``(stable_versions, preview_versions, source_url)``；失败时列表为空、
-        ``source_url`` 为空串
+        ``source_url`` 为空串。``include_preview=False`` 时不再返回预览列表。
     """
     data, source = fetch_manifest(ignore_ssl=ignore_ssl, timeout=30)
     if not data:
         return [], [], ""
     info = data.get(platform_key()) or {}
     stable = sorted({str(v) for v in (info.get("versions") or []) if v}, key=_version_key, reverse=True)
-    preview = sorted({str(v) for v in (info.get("preview_versions") or []) if v}, key=_version_key, reverse=True)
+    preview = []
+    if include_preview:
+        preview = sorted(
+            {str(v) for v in (info.get("preview_versions") or []) if v},
+            key=_version_key,
+            reverse=True,
+        )
     return stable, preview, source
 
 
-def get_bedrock_versions(ignore_ssl=False, include_preview=False):
-    """获取基岩版服务端版本列表。
+def sort_version_list(versions) -> list[str]:
+    """按版本号倒序去重（供 API 与缓存共用）。"""
+    return sorted({str(v) for v in versions if v}, key=_version_key, reverse=True)
 
-    版本来源优先级（逐层兜底）：
-    1. **自建清单** ``dixinkala/mbesbeacon-bds-versions``（GitHub Actions 定时更新，实际约 6 小时；外部定时触发补足每小时）
-    2. **社区清单** ``Bedrock-OSS/BDS-Versions``（自建清单不可达时）
-    3. **官方 links API**（补充当前稳定版/预览版，确保及时）
-    4. **内置快照**（完全离线时使用，见 ``builtin_versions``）
 
-    所有版本均可通过官方 CDN 下载:
-    https://www.minecraft.net/bedrockdedicatedserver/bin-{platform}/bedrock-server-{version}.zip
-    """
-    all_versions = []
+def _collect_bedrock_versions(ignore_ssl=False, include_preview=False):
+    """收集稳定的 ``(stable, preview)`` 分组，供缓存/API/安装共用。"""
+    stable_versions = set()
+    preview_versions = set()
 
     # 1) + 2) 自建清单优先，社区清单兜底
     stable_from_manifest, preview_from_manifest, source = fetch_versions_from_manifest(
         ignore_ssl=ignore_ssl, include_preview=include_preview
     )
-    if stable_from_manifest:
-        all_versions.extend(stable_from_manifest)
-    if include_preview and preview_from_manifest:
-        all_versions.extend(preview_from_manifest)
+    stable_versions.update(stable_from_manifest)
+    if include_preview:
+        preview_versions.update(preview_from_manifest)
 
     # 3) 官方 links API 补充最新版本（清单更新有延迟时兜住"刚发布"的版本）
     try:
@@ -833,23 +860,34 @@ def get_bedrock_versions(ignore_ssl=False, include_preview=False):
                 if platform_key_ not in dt:
                     continue
                 is_preview = "preview" in dt.lower() or "beta" in dt.lower()
-                if (include_preview or not is_preview) and ver not in all_versions:
-                    all_versions.append(ver)
+                if is_preview:
+                    if include_preview:
+                        preview_versions.add(ver)
+                else:
+                    stable_versions.add(ver)
     except Exception as e:
         safe_log_exception("install", f"官方 links API 补充失败: {e}", "warning")
 
     # 4) 前两层清单都不可达时使用内置快照
-    if not all_versions:
+    if not stable_versions and not preview_versions:
         builtin = builtin_manifest()[platform_key()]
-        all_versions = list(builtin.get("versions") or [])
+        stable_versions.update(builtin.get("versions") or [])
         if include_preview:
-            all_versions.extend(builtin.get("preview_versions") or [])
+            preview_versions.update(builtin.get("preview_versions") or [])
         safe_log_exception("install", "版本清单不可达，使用内置快照", "warning")
     elif stable_from_manifest or preview_from_manifest:
         safe_log_exception("install", f"版本清单来源: {source}", "debug")
 
-    all_versions = sorted(set(all_versions), key=_version_key, reverse=True)
-    return all_versions
+    stable = sorted(stable_versions, key=_version_key, reverse=True)
+    preview = sorted(preview_versions, key=_version_key, reverse=True)
+    return stable, preview
+
+
+def get_bedrock_versions(ignore_ssl=False, include_preview=False):
+    """获取基岩版服务端版本列表（稳定版与预览版合并排序）。"""
+    stable, preview = _collect_bedrock_versions(ignore_ssl=ignore_ssl, include_preview=include_preview)
+    versions = stable + (preview if include_preview else [])
+    return sort_version_list(versions)
 
 
 def detect_server_version(dir_path):

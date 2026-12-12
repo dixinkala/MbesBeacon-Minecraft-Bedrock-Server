@@ -2270,6 +2270,7 @@ const FALLBACK_VERSIONS=[
 ];
 let versionList=[...FALLBACK_VERSIONS];
 let latestVersion='';
+let versionTypes=new Map();
 let versionsLoaded=false;
 async function loadVersions(force){
   if(versionsLoaded && !force) return;
@@ -2277,8 +2278,11 @@ async function loadVersions(force){
   try{
     const r=await jget('/api/versions?preview='+preview);
     if(r.ok && r.versions && r.versions.length>0){
-      versionList=r.versions;
-      latestVersion=r.versions[0]||'';
+      const stable=Array.isArray(r.stable_versions)?r.stable_versions:[];
+      const previews=Array.isArray(r.preview_versions)?r.preview_versions:[];
+      versionTypes=new Map(previews.map(v=>[v,'preview']));
+      versionList=(previews.length?[...previews,...stable]:r.versions);
+      latestVersion=stable[0]||r.versions[0]||'';
       renderVersionDropdown();
       $('verCountInfo').textContent=tt('共 ')+r.count+tt(' 个版本（来自自建版本清单）');
     }
@@ -2303,7 +2307,10 @@ function renderVersionDropdown(){
     item.className='version-item';
     const name=document.createElement('span'); name.textContent=v;
     item.appendChild(name);
-    if(i===0 && latestVersion && v===latestVersion){
+    if(versionTypes.get(v)==='preview'){
+      const tag=document.createElement('span'); tag.className='tag'; tag.textContent=tt('预览');
+      item.appendChild(tag);
+    } else if(latestVersion && v===latestVersion){
       const tag=document.createElement('span'); tag.className='tag latest'; tag.textContent=tt('最新');
       item.appendChild(tag);
     }

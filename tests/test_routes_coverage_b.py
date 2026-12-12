@@ -336,15 +336,21 @@ class RoutesCoverageBTest(unittest.TestCase):
         self.assertIn("网络不可用", data["error"])
 
     def test_get_versions_variants(self):
-        with patch.object(get_routes_routes, "get_cached_versions", return_value=(["1.21.0.03"], True)) as mock_ver:
+        with patch.object(
+            get_routes_routes,
+            "get_cached_version_groups",
+            return_value=(["1.20.0.1"], ["1.21.0.03"], True),
+        ) as mock_ver:
             status, data = self._get_json("/api/versions?preview=1")
         self.assertEqual(status, 200)
         self.assertTrue(data["preview"])
         self.assertTrue(data["from_cache"])
-        self.assertEqual(data["versions"], ["1.21.0.03"])
+        self.assertEqual(data["stable_versions"], ["1.20.0.1"])
+        self.assertEqual(data["preview_versions"], ["1.21.0.03"])
+        self.assertEqual(data["versions"], ["1.21.0.03", "1.20.0.1"])
         self.assertEqual(mock_ver.call_args.kwargs, {"include_preview": True})
 
-        with patch.object(get_routes_routes, "get_cached_versions", side_effect=RuntimeError("缓存坏了")):
+        with patch.object(get_routes_routes, "get_cached_version_groups", side_effect=RuntimeError("缓存坏了")):
             status, data = self._get_json("/api/versions")
         self.assertFalse(data["ok"])
         self.assertIn("缓存坏了", data["error"])

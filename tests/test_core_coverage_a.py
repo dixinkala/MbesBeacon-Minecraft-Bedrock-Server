@@ -768,7 +768,7 @@ class TestVersionQueries(_Base):
         self.assertIn("1.19.50.1", with_preview)
 
     def test_cached_versions_miss_then_hit(self):
-        with mock.patch.object(install, "get_bedrock_versions", return_value=["1.21.0.1"]) as fetch:
+        with mock.patch.object(install, "_collect_bedrock_versions", return_value=(["1.21.0.1"], [])) as fetch:
             versions, cached = install.get_cached_versions()
             self.assertEqual(versions, ["1.21.0.1"])
             self.assertFalse(cached)
@@ -778,17 +778,43 @@ class TestVersionQueries(_Base):
         self.assertEqual(fetch.call_count, 1)
 
     def test_cached_versions_exception_uses_previous_cache(self):
-        install._versions_cache.update({"stable": ["1.20.0.1"], "preview": None, "timestamp": time.time() - 10_000})
-        with mock.patch.object(install, "get_bedrock_versions", side_effect=RuntimeError("offline")):
+        install._versions_cache["stable"] = {
+            "stable": ["1.20.0.1"],
+            "preview": [],
+            "timestamp": time.time() - 10_000,
+        }
+        with mock.patch.object(install, "_collect_bedrock_versions", side_effect=RuntimeError("offline")):
             versions, cached = install.get_cached_versions()
         self.assertEqual(versions, ["1.20.0.1"])
         self.assertTrue(cached)
 
     def test_cached_versions_exception_without_cache_uses_fallback(self):
-        with mock.patch.object(install, "get_bedrock_versions", side_effect=RuntimeError("offline")):
+        install._versions_cache["preview"] = {"stable": None, "preview": None, "timestamp": 0.0}
+        with mock.patch.object(install, "_collect_bedrock_versions", side_effect=RuntimeError("offline")):
             versions, cached = install.get_cached_versions(include_preview=True)
         self.assertEqual(versions, install.FALLBACK_VERSIONS)
         self.assertFalse(cached)
+
+    def test_cache_uses_separate_timestamps(self):
+        now = time.time()
+        install._versions_cache["stable"] = {
+            "stable": ["1.20.0.1"],
+            "preview": [],
+            "timestamp": now,
+        }
+        install._versions_cache["preview"] = {
+            "stable": ["1.21.0.1"],
+            "preview": ["1.22.0.1"],
+            "timestamp": now,
+        }
+        stable, preview, stable_cached = install.get_cached_version_groups()
+        preview_stable, preview_only, preview_cached = install.get_cached_version_groups(include_preview=True)
+        self.assertEqual(stable, ["1.20.0.1"])
+        self.assertEqual(preview, [])
+        self.assertTrue(stable_cached)
+        self.assertEqual(preview_stable, ["1.21.0.1"])
+        self.assertEqual(preview_only, ["1.22.0.1"])
+        self.assertTrue(preview_cached)
 
 
 # ===========================================================================

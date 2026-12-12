@@ -21,8 +21,9 @@ from ...install import (
     DOWNLOAD_SOURCES,
     FALLBACK_VERSIONS,
     detect_server_version,
-    get_cached_versions,
+    get_cached_version_groups,
     get_latest_server_info,
+    sort_version_list,
 )
 from ...performance import get_server_performance_full
 from ...players import (
@@ -206,11 +207,14 @@ class GetRoutesMixin:
 
         try:
             include_preview = q.get("preview", ["0"])[0] in ("1", "true", "yes")
-            versions, from_cache = get_cached_versions(include_preview=include_preview)
+            stable, preview, from_cache = get_cached_version_groups(include_preview=include_preview)
+            versions = sort_version_list(stable + (preview if include_preview else []))
             self._json(
                 {
                     "ok": True,
                     "versions": versions,
+                    "stable_versions": stable,
+                    "preview_versions": preview if include_preview else [],
                     "count": len(versions),
                     "preview": include_preview,
                     "from_cache": from_cache,
@@ -218,7 +222,15 @@ class GetRoutesMixin:
             )
         except Exception as e:
             safe_log_exception("get_routes", f"_get_versions 忽略异常: {e}", "warning")
-            self._json({"ok": False, "error": str(e), "versions": FALLBACK_VERSIONS})
+            self._json(
+                {
+                    "ok": False,
+                    "error": str(e),
+                    "versions": FALLBACK_VERSIONS,
+                    "stable_versions": FALLBACK_VERSIONS,
+                    "preview_versions": [],
+                }
+            )
 
     @register_get_route("/api/sources")
     def _get_sources(self, q):
