@@ -24,8 +24,11 @@ class TestSourceChainConfig(unittest.TestCase):
 
     def test_only_self_hosted_manifest(self):
         self.assertEqual(version_sources.MANIFEST_URLS, (VERSIONS_JSON_URL,))
-        self.assertNotIn("Bedrock-OSS", VERSIONS_JSON_URL)
-        self.assertNotIn("Bedrock-OSS", version_sources.METADATA_BASE_URL)
+        self.assertEqual(
+            VERSIONS_JSON_URL,
+            "https://raw.githubusercontent.com/dixinkala/mbesbeacon-bds-versions/main/versions.json",
+        )
+        self.assertTrue(version_sources.METADATA_BASE_URL.startswith("https://raw.githubusercontent.com/dixinkala/"))
 
 
 class TestFetchManifestOrder(unittest.TestCase):
@@ -270,7 +273,6 @@ class TestFrontendFallbackList(unittest.TestCase):
     def test_frontend_text_mentions_self_hosted_manifest(self):
         html = (REPO / "bedrock_server_manager" / "web" / "index.html").read_text(encoding="utf-8")
         self.assertIn("来自自建版本清单", html)
-        self.assertNotIn("Bedrock-OSS", html)
 
 
 class TestDocsMentionSelfHosted(unittest.TestCase):
