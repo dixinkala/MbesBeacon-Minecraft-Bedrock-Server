@@ -411,6 +411,31 @@ def verify_zip_integrity(zip_path: str) -> tuple[bool, str]:
         return False, f"ZIP 校验失败: {str(e)}"
 
 
+def calculate_sha1(file_path: str, chunk_size: int = 8192) -> str | None:
+    """计算文件的 SHA1 哈希（官方 per-version 元数据使用 SHA1）。"""
+    try:
+        sha1 = hashlib.sha1()
+        with open(file_path, "rb") as handle:
+            for chunk in iter(lambda: handle.read(chunk_size), b""):
+                sha1.update(chunk)
+        return sha1.hexdigest()
+    except Exception as e:
+        safe_log_exception("verify.py", f"计算SHA1失败: {e}", "warning")
+        return None
+
+
+def verify_sha1(file_path: str, expected_sha1: str | None) -> tuple[bool, str, str]:
+    """校验官方元数据中的 SHA1；没有期望值时跳过（返回 ok=True）。"""
+    if not expected_sha1:
+        return True, "未提供官方 SHA1，跳过", ""
+    actual = calculate_sha1(file_path)
+    if not actual:
+        return False, "无法计算 SHA1", ""
+    if actual.lower() == str(expected_sha1).lower():
+        return True, "官方 SHA1 校验通过", actual
+    return False, "官方 SHA1 不匹配，文件可能被篡改或下载损坏", actual
+
+
 def verify_sha256(
     file_path: str, expected_hash: str | None = None, version: str | None = None
 ) -> tuple[bool, str, str]:
@@ -921,6 +946,7 @@ def verify_download_full(
     expected_hash: str | None = None,
     check_pe: bool = True,
     require_signature: bool | None = None,
+    expected_sha1: str | None = None,
 ) -> dict[str, Any]:
     """对下载的服务器文件进行完整的多重校验。
 
@@ -931,6 +957,8 @@ def verify_download_full(
         check_pe: 是否校验解压后的 PE/ELF 文件
         require_signature: 是否要求**强签名**（未签名/签名者非官方即判失败）。
             默认读环境变量 ``MBES_REQUIRE_SIGNATURE``（未设置时为 False）。
+        expected_sha1: 自建清单 per-version 元数据中的官方 SHA1；提供时不匹配
+            直接判失败。没有元数据时保持 TOFU 兜底。
 
             为什么默认 False：Mojang 发行的 ``bedrock_server.exe`` 是否带
             嵌入式 Authenticode 签名无法离线确认，而签名子系统在本轮修复前
@@ -971,7 +999,19 @@ def verify_download_full(
         result["ok"] = False
         result["errors"].append(zip_msg)
 
-    # 3. SHA256 哈希校验（首次信任机制：首次记录，后续对比）
+    # 3. 官方 SHA1（来自自建清单 per-version 元数据）；没有时保持 TOFU 兜底
+    sha1_ok, sha1_msg, actual_sha1 = verify_sha1(zip_path, expected_sha1)
+    result["checks"]["sha1"] = {
+        "ok": sha1_ok,
+        "message": sha1_msg,
+        "actual_hash": actual_sha1,
+        "expected_hash": expected_sha1 or "",
+    }
+    if expected_sha1 and not sha1_ok:
+        result["ok"] = False
+        result["errors"].append(sha1_msg)
+
+    # 4. SHA256 哈希校验（首次信任机制：首次记录，后续对比）
     hash_ok, hash_msg, actual_hash = verify_sha256(zip_path, expected_hash, version)
     result["checks"]["sha256"] = {
         "ok": hash_ok,
@@ -983,7 +1023,7 @@ def verify_download_full(
         result["ok"] = False
         result["errors"].append(hash_msg)
 
-    # 4. 解压后校验平台对应的服务端可执行文件
+    # 5. 解压后校验平台对应的服务端可执行文件
     if check_pe and zip_ok:
         try:
             import shutil

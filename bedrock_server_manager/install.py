@@ -1175,6 +1175,11 @@ def do_install(dir_target, version, autostart, custom_url="", source_index=0):
                     except Exception as e:
                         safe_log_exception("install", f"版本号核对失败（不影响安装）: {e}", "warning")
 
+                    # 官方 SHA1 来自自建清单 per-version 元数据；取不到时继续
+                    # 使用本地 TOFU（首次记录、后续比对）作为兜底。
+                    metadata, _metadata_source = fetch_version_metadata(version, ignore_ssl=ignore_ssl, timeout=5)
+                    expected_sha1 = str(metadata.get("sha1") or "") if metadata else ""
+
                     # 签名策略见 verify.verify_download_full 的 docstring：
                     # 默认不把"未签名"当硬失败（Mojang 的 exe 是否带嵌入式签名
                     # 无法离线确认，强约束会导致官方源安装全断），但
@@ -1184,6 +1189,7 @@ def do_install(dir_target, version, autostart, custom_url="", source_index=0):
                         zip_path,
                         version=version,
                         check_pe=True,
+                        expected_sha1=expected_sha1,
                     )
                     if verify_result["ok"]:
                         install_state.log_line(
