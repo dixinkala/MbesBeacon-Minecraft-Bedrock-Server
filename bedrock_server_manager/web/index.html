@@ -1429,7 +1429,7 @@ window.MBS_LANG = lang;
           <button class="btn" id="btnWorldsRefresh" style="background:var(--acc);color:#fff">🔄 刷新列表</button>
         </div>
       </div>
-      <div class="hint" style="margin-bottom:12px;">管理服务器中的多个世界。切换世界后需重启服务器生效。当前活动世界会标记为「正在使用」。</div>
+      <div class="hint" style="margin-bottom:12px;">管理服务器中的多个世界。切换世界后需重启服务器生效。当前活动世界会标记为「正在使用」。导入 ZIP 上限约 96 MB（请求体上限 128 MB，base64 会增大约 1/3）。</div>
       <div id="worldsList" style="display:flex;flex-direction:column;gap:10px;">
         <div class="hint">加载中...</div>
       </div>
@@ -4018,6 +4018,13 @@ async function importWorlds(input) {
   if (!file) return;
   if (!file.name.toLowerCase().endsWith('.zip')) {
     showAlert('请选择 ZIP 格式的存档文件', 'warn');
+    input.value = '';
+    return;
+  }
+  // 请求体上限 128MB，base64 编码后体积约增大 1/3，ZIP 实际可用上限约 96MB。
+  const maxWorldZip = 96 * 1024 * 1024;
+  if (file.size > maxWorldZip) {
+    showAlert('存档 ZIP 不能超过 96 MB（服务端请求体上限 128 MB，base64 编码会增大约 1/3）', 'warn');
     input.value = '';
     return;
   }

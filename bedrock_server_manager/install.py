@@ -396,8 +396,9 @@ def _version_download_candidates(
 ) -> list[tuple[str, str]]:
     """为指定版本生成下载候选，去重并保持优先级。
 
-    顺序：稳定版 CDN -> per-version 元数据中的 download_url -> 预览版 CDN。
-    这样稳定版行为不变，预览版在稳定版路径 404 后能切换到正确目录。
+    顺序：per-version 元数据中的 download_url -> 稳定版 CDN -> 预览版 CDN。
+    预览版通过元数据直接命中 ``bin-<platform>-preview``，避免先撞两个必然
+    404 的稳定版地址；元数据不可用时仍回退到模板探测。
     ``source_index`` 仍用于轮换首个稳定版镜像。
     """
     candidates: list[tuple[str, str]] = []
@@ -408,6 +409,10 @@ def _version_download_candidates(
             seen.add(url)
             candidates.append((name, url))
 
+    metadata, _metadata_source = fetch_version_metadata(version, ignore_ssl=ignore_ssl, timeout=5)
+    if metadata.get("download_url"):
+        add("版本元数据", metadata["download_url"])
+
     try:
         start = int(source_index) % len(DOWNLOAD_SOURCES)
     except (TypeError, ValueError):
@@ -415,10 +420,6 @@ def _version_download_candidates(
     stable_sources = DOWNLOAD_SOURCES[start:] + DOWNLOAD_SOURCES[:start]
     for src in stable_sources:
         add(src["name"], _format_download_template(src["template"], version))
-
-    metadata, _metadata_source = fetch_version_metadata(version, ignore_ssl=ignore_ssl, timeout=5)
-    if metadata.get("download_url"):
-        add("版本元数据", metadata["download_url"])
 
     preview_start = start % len(PREVIEW_DOWNLOAD_SOURCES)
     preview_sources = PREVIEW_DOWNLOAD_SOURCES[preview_start:] + PREVIEW_DOWNLOAD_SOURCES[:preview_start]
@@ -899,15 +900,30 @@ def get_bedrock_versions(ignore_ssl=False, include_preview=False):
     return sort_version_list(versions)
 
 
-def detect_server_version(dir_path):
+def detect_server_version(dir_path, persist=False):
     """检测服务器已安装版本。优先从 settings 的目录->版本映射读取，
-    后备方案：从 bedrock_server.exe 的 Windows 文件版本属性读取。"""
+    后备方案：从 bedrock_server.exe 的 Windows 文件版本属性读取。
+
+    ``persist=True`` 时把探测结果写回 settings；默认只更新内存，避免纯读取
+    操作产生落盘副作用。
+    """
     settings = AppContext.instance().settings
 
     if not dir_path or not os.path.isdir(dir_path):
         return ""
     # 1. 从映射读取（最准确，由安装/更新时写入）
     versions_map = settings.get("server_versions", {})
+
+    def remember(ver):
+        nonlocal versions_map
+        if not isinstance(versions_map, dict):
+            versions_map = {}
+        versions_map[os.path.normcase(os.path.abspath(dir_path))] = ver
+        settings["server_versions"] = versions_map
+        if persist:
+            save_settings()
+        return ver
+
     if isinstance(versions_map, dict):
         key = os.path.normcase(os.path.abspath(dir_path))
         if key in versions_map and versions_map[key]:
@@ -982,11 +998,7 @@ def detect_server_version(dir_path):
                                         char_count = max(0, val_len.value // ctypes.sizeof(ctypes.c_wchar) - 1)
                                         ver = ctypes.wstring_at(val_addr.value, char_count).strip()
                                         if ver and re.match(r"^[\d.]+$", ver):
-                                            if not isinstance(versions_map, dict):
-                                                versions_map = {}
-                                            versions_map[os.path.normcase(os.path.abspath(dir_path))] = ver
-                                            settings["server_versions"] = versions_map
-                                            return ver
+                                            return remember(ver)
                                 except Exception as e:
                                     safe_log_exception("install", f"detect_server_version 忽略异常: {e}", "warning")
                                     continue
@@ -1001,12 +1013,7 @@ def detect_server_version(dir_path):
                     content = f.read(2000)
                 m = re.search(r"(\d+\.\d+\.\d+\.\d+)", content)
                 if m:
-                    ver = m.group(1)
-                    if not isinstance(versions_map, dict):
-                        versions_map = {}
-                    versions_map[os.path.normcase(os.path.abspath(dir_path))] = ver
-                    settings["server_versions"] = versions_map
-                    return ver
+                    return remember(m.group(1))
             except Exception as e:
                 safe_log_exception("install", f"操作失败: {e}", "warning")
     return ""

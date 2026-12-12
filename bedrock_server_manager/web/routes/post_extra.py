@@ -698,7 +698,7 @@ class PostExtraRoutesMixin:
         if not d:
             self._json({"ok": False, "error": "未设置服务器目录"}, code=400)
             return
-        version = detect_server_version(d)
+        version = detect_server_version(d, persist=True)
         try:
             result = levilamina.enable_loader(d, version)
             audit_log("LEVILAMINA_ENABLE", f"game={result.get('game')} version={version}", None)
