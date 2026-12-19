@@ -8,11 +8,11 @@
     python tools/sync_builtin_versions.py
 """
 
-BUILTIN_VERSIONS_SNAPSHOT = "2026-12-11"
+BUILTIN_VERSIONS_SNAPSHOT = "2026-12-19"
 
 BUILTIN_VERSIONS = {
     "windows": {
-        "stable": "1.26.70.3",
+        "stable": "1.26.71.1",
         "preview": "1.27.0.22",
         "versions": [
             "1.6.0.15",
@@ -213,6 +213,7 @@ BUILTIN_VERSIONS = {
             "1.26.65.1",
             "1.26.66.1",
             "1.26.70.3",
+            "1.26.71.1",
         ],
         "preview_versions": [
             "1.19.50.21",
@@ -429,7 +430,7 @@ BUILTIN_VERSIONS = {
         ],
     },
     "linux": {
-        "stable": "1.26.70.3",
+        "stable": "1.26.71.1",
         "preview": "1.27.0.22",
         "versions": [
             "1.6.0.15",
@@ -630,6 +631,7 @@ BUILTIN_VERSIONS = {
             "1.26.65.1",
             "1.26.66.1",
             "1.26.70.3",
+            "1.26.71.1",
         ],
         "preview_versions": [
             "1.19.50.21",

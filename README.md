@@ -418,7 +418,7 @@ MbesBeacon-Minecraft-Bedrock-Server/
 │   ├── tunnel.py               # 外部穿透客户端管理（playit/ngrok/frp/自定义）
 │   ├── builtin_tunnel.py       # 内置穿透工具（下载 playit/frpc 并托管进程）
 │   ├── levilamina.py           # LeviLamina 加载器与 mods 插件管理
-│   ├── version_sources.py      # 版本清单来源链（自建 → 社区 → 内置快照）
+│   ├── version_sources.py      # 版本清单来源链（自建清单 → 内置快照）
 │   ├── builtin_versions.py     # 内置版本快照（离线兜底，由 tools 生成）
 │   ├── state.py                # AppContext 的惰性代理（向后兼容）
 │   ├── utils.py                # 通用工具函数（含原子写入、路径边界校验）

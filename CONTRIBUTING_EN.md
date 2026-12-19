@@ -116,7 +116,10 @@ Version lists come from a chain: **self-hosted manifest**
 **built-in snapshot** (`bedrock_server_manager/builtin_versions.py`). The self-hosted manifest is the only remote source.
 
 The self-hosted manifest receives GitHub Actions scheduled updates (effectively about every 6 hours) plus an external cron trigger for hourly refresh; this repo only consumes it.
-When a BDS release makes the built-in snapshot noticeably stale (or before cutting a release), refresh it:
+
+The built-in snapshot is maintained by the `Manifest drift` workflow: when a new version appears it regenerates and commits the
+snapshot to `main` automatically, with no manual step. The workflow only fails when the self-hosted manifest is unreachable
+or the snapshot cannot be generated. To refresh locally:
 
 ```bash
 # Regenerate the snapshot from the self-hosted manifest
