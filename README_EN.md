@@ -404,6 +404,7 @@ MbesBeacon-Minecraft-Bedrock-Server/
 │   ├── install.py              # Download, install, version detection
 │   ├── config.py               # server.properties read/write, settings management
 │   ├── players.py              # Player management, ban, allow-list
+│   ├── packs.py                # Resource/behavior pack management
 │   ├── worlds.py               # World management, save import/export
 │   ├── backup.py               # Backup/restore/delete
 │   ├── performance.py          # Performance monitoring (CPU/memory/players)
@@ -419,6 +420,7 @@ MbesBeacon-Minecraft-Bedrock-Server/
 │   ├── builtin_tunnel.py       # Built-in tunnels (download and supervise playit/frpc)
 │   ├── levilamina.py           # LeviLamina loader and mods management
 │   ├── version_sources.py      # Manifest chain (self-hosted manifest -> built-in snapshot)
+│   ├── versioning.py           # Version parsing and ordering (single source of truth)
 │   ├── builtin_versions.py     # Built-in version snapshot (offline fallback)
 │   ├── state.py                # Lazy proxies to AppContext (backward compatible)
 │   ├── utils.py                # Utility functions
@@ -439,6 +441,7 @@ MbesBeacon-Minecraft-Bedrock-Server/
 │           ├── server.py       # Server routes
 │           ├── worlds.py       # World management routes
 │           ├── backups.py      # Backup management routes
+│           ├── packs.py        # Pack management routes
 │           ├── commands.py     # Command routes
 │           ├── players.py      # Player management routes
 │           └── config.py       # Config management routes
@@ -481,7 +484,21 @@ MbesBeacon-Minecraft-Bedrock-Server/
 │   ├── test_multi_instance_isolation.py # Instance isolation (restore/delete/port conflict/stop)
 │   ├── test_multi_instance_restart.py   # Adopt still-running instances after app restart
 │   ├── test_scheduler_resilience.py     # Scheduler thread survives malformed tasks
-│   └── test_tunnel_concurrency.py       # Concurrent tunnel start leaves no orphan process
+│   ├── test_tunnel_concurrency.py       # Concurrent tunnel start leaves no orphan process
+│   ├── test_engineering_config.py # Engineering config: tray state, coverage gate, CI/dependabot consistency
+│   ├── test_bugfixes_round4.py # Bug-fix regression suite (four defects)
+│   ├── test_irreversible_ops.py         # Irreversible ops (server/backup deletion, world ops)
+│   ├── test_regression_server_start.py  # Start failure returns JSON instead of dropping the connection
+│   ├── test_core_coverage_a.py          # Core module coverage (install/utils/config/state)
+│   ├── test_core_coverage_b.py          # Core module coverage (group B)
+│   ├── test_core_coverage_c.py          # Core module coverage (group C)
+│   ├── test_routes_coverage_a.py        # Route-layer coverage (group A)
+│   ├── test_routes_coverage_b.py        # Route-layer coverage (group B)
+│   ├── test_coverage_remaining.py       # Remaining branches: worlds/verify/scheduler
+│   ├── test_coverage_small.py           # Small-module edge branches
+│   ├── test_wiki_sync.py                # tools/sync_wiki.py (page mapping, link rewrite, sidebar)
+│   └── js/
+│       └── frontend.test.mjs   # Front-end pure-function tests (node:test, zero deps, runs web/index.html)
 ├── docs/                       # Screenshots, demo and wiki sources (12 Chinese + 12 English chapters)
 ├── tools/                      # Dev tools (sync_wiki.py; sync_builtin_versions.py)
 ├── .github/                    # GitHub Actions CI workflows

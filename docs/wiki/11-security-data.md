@@ -31,17 +31,18 @@
 %APPDATA%\MbesBeacon\
 ├─ settings.json                应用设置（服务器目录、已安装版本、语言等）
 ├─ theme.json                   主题配置
-├─ settings 历史/配置历史        配置回滚用的快照
+├─ single_instance.lock         单实例锁（防止同时启动两个管理程序）
+├─ tools\                       内置穿透工具与 lip（playit / frpc / lip）
 ├─ logs\
 │  ├─ app.log                   应用日志
-│  ├─ crash.log                 崩溃日志
-│  └─ audit.log                 审计日志（按大小轮转，如 audit.1.log）
+│  └─ crash.log                 崩溃日志
 └─ cache\
    ├─ hashes.json               TOFU 哈希清单
    ├─ hashes.json.mac           清单的 HMAC 签名
-   ├─ app_update_cache.json     软件更新检查缓存（1 小时）
-   └─ bds_versions.json         官方版本清单缓存
+   └─ app_update_cache.json     软件更新检查缓存（1 小时）
 ```
+
+> 版本清单与 per-version 元数据只在内存中缓存，不落盘；重启后重新联网获取（失败则回退内置快照）。
 
 服务器目录下的文件（属于该服务器）：
 
@@ -53,6 +54,9 @@
 ├─ allowlist.json               白名单
 ├─ banned-players.json          封禁玩家
 ├─ banned-ips.json              IP 封禁
+├─ audit.log                    审计日志（按大小轮转，如 audit.1.log）
+├─ scheduled_tasks.json         计划任务定义与执行状态
+├─ .config_history\             配置历史快照（配置回滚用）
 ├─ worlds\                      世界存档
 ├─ resource_packs\              资源包
 ├─ behavior_packs\              行为包
@@ -74,7 +78,7 @@
 |---|---|
 | `logs\app.log` | 日常运行日志 |
 | `logs\crash.log` | 崩溃堆栈 |
-| `logs\audit.log` | 谁在什么时候做了什么 |
+| `<服务器目录>\audit.log` | 谁在什么时候做了什么（按服务器分别记录） |
 | 控制台「导出日志」 | 当前会话输出 |
 
 ## 安全建议

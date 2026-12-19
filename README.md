@@ -419,6 +419,7 @@ MbesBeacon-Minecraft-Bedrock-Server/
 │   ├── builtin_tunnel.py       # 内置穿透工具（下载 playit/frpc 并托管进程）
 │   ├── levilamina.py           # LeviLamina 加载器与 mods 插件管理
 │   ├── version_sources.py      # 版本清单来源链（自建清单 → 内置快照）
+│   ├── versioning.py           # 版本号解析与排序（单一事实来源）
 │   ├── builtin_versions.py     # 内置版本快照（离线兜底，由 tools 生成）
 │   ├── state.py                # AppContext 的惰性代理（向后兼容）
 │   ├── utils.py                # 通用工具函数（含原子写入、路径边界校验）
@@ -484,6 +485,17 @@ MbesBeacon-Minecraft-Bedrock-Server/
 │   ├── test_multi_instance_restart.py   # 重启后识别仍运行的实例（PID/路径校验）
 │   ├── test_scheduler_resilience.py     # 调度线程健壮性（坏任务不退出）
 │   ├── test_tunnel_concurrency.py       # 穿透客户端并发启动（不产生孤儿进程）
+│   ├── test_bugfixes_round4.py # 缺陷修复回归（4 项缺陷）
+│   ├── test_irreversible_ops.py         # 不可逆操作回归（删除服务器/备份、世界增删改）
+│   ├── test_regression_server_start.py  # 启动失败时返回 JSON 而非断连
+│   ├── test_core_coverage_a.py          # 核心模块覆盖率（install/utils/config/state）
+│   ├── test_core_coverage_b.py          # 核心模块覆盖率（B 组）
+│   ├── test_core_coverage_c.py          # 核心模块覆盖率（C 组）
+│   ├── test_routes_coverage_a.py        # 路由层覆盖率（A 组）
+│   ├── test_routes_coverage_b.py        # 路由层覆盖率（B 组）
+│   ├── test_coverage_remaining.py       # 补齐 worlds/verify/scheduler 分支
+│   ├── test_coverage_small.py           # 小模块边界分支
+│   ├── test_wiki_sync.py                # tools/sync_wiki.py（页面映射、链接转换、侧边栏）
 │   └── js/
 │       └── frontend.test.mjs   # 前端纯函数测试（node:test，零依赖，直接测 web/index.html）
 ├── docs/                       # 界面截图与操作演示（README 引用）

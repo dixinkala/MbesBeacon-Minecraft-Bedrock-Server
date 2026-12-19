@@ -31,17 +31,18 @@ User data lives in `%APPDATA%\MbesBeacon\`:
 %APPDATA%\MbesBeacon\
 ├─ settings.json                app settings (server folder, installed version, language, ...)
 ├─ theme.json                   theme configuration
-├─ settings history/config history  snapshots used for rollback
+├─ single_instance.lock         single-instance lock (prevents two managers at once)
+├─ tools\                       built-in tunnel tools and lip (playit / frpc / lip)
 ├─ logs\
 │  ├─ app.log                   application log
-│  ├─ crash.log                 crash log
-│  └─ audit.log                 audit log (rotated by size, e.g. audit.1.log)
+│  └─ crash.log                 crash log
 └─ cache\
    ├─ hashes.json               TOFU hash manifest
    ├─ hashes.json.mac           HMAC signature of the manifest
-   ├─ app_update_cache.json     app update check cache (1 hour)
-   └─ bds_versions.json         official version list cache
+   └─ app_update_cache.json     app update check cache (1 hour)
 ```
+
+> Version manifests and per-version metadata are cached in memory only, never on disk; after a restart they are fetched again (falling back to the built-in snapshot on failure).
 
 Files inside the server folder (belonging to that server):
 
@@ -53,6 +54,9 @@ Files inside the server folder (belonging to that server):
 ├─ allowlist.json               allowlist
 ├─ banned-players.json          banned players
 ├─ banned-ips.json              IP bans
+├─ audit.log                    audit log (rotated by size, e.g. audit.1.log)
+├─ scheduled_tasks.json         scheduled task definitions and run state
+├─ .config_history\             config history snapshots (for rollback)
 ├─ worlds\                      world saves
 ├─ resource_packs\              resource packs
 ├─ behavior_packs\              behavior packs
@@ -74,7 +78,7 @@ Backup folder: `_worlds_backups\` next to the server folder.
 |---|---|
 | `logs\app.log` | Day-to-day application log |
 | `logs\crash.log` | Crash stack traces |
-| `logs\audit.log` | Who did what and when |
+| `<server folder>\audit.log` | Who did what and when (kept per server) |
 | Console "Export log" | Output of the current session |
 
 ## Recommendations

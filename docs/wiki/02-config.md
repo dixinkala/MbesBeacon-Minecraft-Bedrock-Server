@@ -21,9 +21,9 @@
 | `level-seed` | 世界种子 | 仅影响新世界生成 |
 | `view-distance` | 视距 | 越大越吃内存 |
 | `tick-distance` | 模拟距离 | 影响生物活跃范围 |
-| `player-idle-timeout` | 挂机踢出分钟数 | `0` 为不踢 |
 | `default-player-permission-level` | 默认权限 | `visitor` / `member` / `operator` |
-| `texturepack-required` | 强制使用服务器材质包 | |
+| `force-gamemode` | 强制统一游戏模式 | 进服时把玩家切到 `gamemode` 指定的模式 |
+| `spawn-protection` | 出生点保护半径 | 范围内非 OP 无法破坏方块 |
 | `language` | 服务端日志语言 | 不影响游戏内语言 |
 
 ## 高级模式

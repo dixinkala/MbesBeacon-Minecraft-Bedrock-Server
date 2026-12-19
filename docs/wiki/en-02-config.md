@@ -21,9 +21,9 @@ The "② Server Config" tab edits `server.properties` inside the server folder d
 | `level-seed` | World seed | Only affects newly generated worlds |
 | `view-distance` | View distance | Bigger values use more memory |
 | `tick-distance` | Simulation distance | Affects how far mobs stay active |
-| `player-idle-timeout` | Minutes before kicking idle players | `0` never kicks |
 | `default-player-permission-level` | Default permission | `visitor` / `member` / `operator` |
-| `texturepack-required` | Force the server resource pack | |
+| `force-gamemode` | Force a single game mode | Switches joining players to the `gamemode` value |
+| `spawn-protection` | Spawn protection radius | Non-ops cannot break blocks inside it |
 | `language` | Server log language | Does not change the in-game language |
 
 ## Advanced mode

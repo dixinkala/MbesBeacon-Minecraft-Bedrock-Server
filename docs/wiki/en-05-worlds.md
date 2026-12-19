@@ -38,7 +38,7 @@ Safety boundaries:
 
 - Packages `worlds/` as a ZIP download
 - File name: `{server name}_worlds_{YYYYmmdd_HHMMSS}.zip`
-- Streaming download, no extra temporary space required
+- The ZIP is built in a temporary folder and then downloaded; large saves need roughly the archive size in temp space
 
 ### Import (📥)
 
