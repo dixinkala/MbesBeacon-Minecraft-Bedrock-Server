@@ -2,16 +2,21 @@ name: Manifest drift
 
 on:
   schedule:
-    # 每天检查一次内置快照是否落后于线上版本清单
+    # 每天检查内置快照是否需要刷新；有新版本时自动重新生成并提交
     - cron: "23 3 * * *"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  # 避免两次运行同时改快照产生冲突
+  group: manifest-refresh
+  cancel-in-progress: false
 
 jobs:
-  check:
-    name: 检查内置快照
+  refresh:
+    name: 刷新内置快照
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -23,27 +28,64 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: 🔍 检查快照是否落后
-        id: check
+      - name: 🔄 比对并按需重新生成
+        id: refresh
         shell: bash
         run: |
+          set -uo pipefail
+
+          # 内置快照是离线兜底缓存，落后于线上清单属于正常状态（上游发版即落后），
+          # 不视为故障：落后就重新生成并提交。
+          # 真正的故障只有一种——自建清单取不到、快照生成不出来。
           for attempt in 1 2 3; do
             if python tools/sync_builtin_versions.py --check; then
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+              echo "内置快照已是最新，无需刷新。" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
-            echo "第 ${attempt} 次检查失败，稍后重试"
-            sleep $((attempt * 30))
+            echo "第 ${attempt} 次比对：快照落后或清单暂不可达，稍后重试"
+            sleep $((attempt * 20))
           done
+
+          for attempt in 1 2 3; do
+            if python tools/sync_builtin_versions.py; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "第 ${attempt} 次生成失败，稍后重试"
+            sleep $((attempt * 20))
+          done
+
+          echo "::error::无法从自建清单生成内置快照，请检查清单仓库与网络。"
           exit 1
 
-      - name: 📝 写入失败摘要
-        if: failure()
+      - name: 💾 提交并推送
+        if: steps.refresh.outputs.changed == 'true'
         shell: bash
         run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # 快照与前端 FALLBACK_VERSIONS 由同一工具生成，必须一起提交
+          targets=(bedrock_server_manager/builtin_versions.py
+                   bedrock_server_manager/web/index.html)
+          if git diff --quiet -- "${targets[@]}"; then
+            echo "内容无变化，跳过提交。" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          stable=$(grep -m1 '"stable"' bedrock_server_manager/builtin_versions.py | sed 's/.*: *"//; s/",\?//')
+
+          git add "${targets[@]}"
+          git commit -m "chore(versions): 自动刷新内置快照（stable ${stable}）" \
+                      -m "由 Manifest drift 工作流按自建版本清单重新生成快照与前端兜底列表。"
+          git pull --rebase --autostash origin main
+          git push origin HEAD:main
+
           {
-            echo "## 内置快照落后"
+            echo "## 内置快照已自动刷新"
             echo ""
-            echo "运行 \`python tools/sync_builtin_versions.py\`，提交更新后的快照。"
-            echo ""
-            echo "- 工作流：$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "- 最新稳定版：\`${stable}\`"
+            echo "- 提交：$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$(git rev-parse HEAD)"
           } >> "$GITHUB_STEP_SUMMARY"
