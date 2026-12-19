@@ -418,7 +418,7 @@ MbesBeacon-Minecraft-Bedrock-Server/
 │   ├── tunnel.py               # External tunnel clients (playit/ngrok/frp/custom)
 │   ├── builtin_tunnel.py       # Built-in tunnels (download and supervise playit/frpc)
 │   ├── levilamina.py           # LeviLamina loader and mods management
-│   ├── version_sources.py      # Manifest chain (self-hosted -> community -> built-in)
+│   ├── version_sources.py      # Manifest chain (self-hosted manifest -> built-in snapshot)
 │   ├── builtin_versions.py     # Built-in version snapshot (offline fallback)
 │   ├── state.py                # Lazy proxies to AppContext (backward compatible)
 │   ├── utils.py                # Utility functions

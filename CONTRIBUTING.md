@@ -127,7 +127,7 @@ python tools/sync_builtin_versions.py
 python tools/sync_builtin_versions.py --check
 ```
 
-`tests/test_version_sources.py` 会校验：来源顺序、两层兜底、快照排序、前台兜底列表与快照一致。
+`tests/test_version_sources.py` 会校验：来源顺序（只有自建清单一个远程来源）、取不到时回退内置快照、快照排序、前台兜底列表与快照一致。
 
 ---
 

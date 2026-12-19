@@ -130,8 +130,8 @@ python tools/sync_builtin_versions.py
 python tools/sync_builtin_versions.py --check
 ```
 
-`tests/test_version_sources.py` covers source ordering, both fallback layers, snapshot ordering, and that the
-front-end fallback list matches the snapshot.
+`tests/test_version_sources.py` covers source ordering (the self-hosted manifest is the only remote source),
+falling back to the built-in snapshot, snapshot ordering, and that the front-end fallback list matches the snapshot.
 
 ---
 
