@@ -11,6 +11,29 @@
 | Network | Access to `minecraft.net` (official CDN) or a custom download URL; the version list uses GitHub |
 | Permissions | A normal user is enough; no administrator rights (except when installing into a protected directory) |
 
+## Platform differences (Windows / Linux)
+
+Both platforms share the same features; the differences are in distribution, OS integration and verification:
+
+| Item | Windows | Linux |
+|---|---|---|
+| Distribution | The Release ships `MbesBeacon.exe` (bundles Python, no install needed) | Run from source: `python run.py` (Python 3.10+ plus the packages in `requirements.txt`) |
+| Server executable | `bedrock_server.exe` | `bedrock_server` (set to `0700` during install; if the bit is lost, startup tells you to `chmod +x`) |
+| Data directory | `%APPDATA%\MbesBeacon\` | `$XDG_DATA_HOME/MbesBeacon`, or `~/.local/share/MbesBeacon` when unset |
+| System tray | Native Win32 tray, always available | Needs a desktop session plus `pystray` / `Pillow`; without them the tray is skipped |
+| Single instance | Named mutex `Local\MbesBeacon_Mutex` | `single_instance.lock` file lock (flock), released when the process exits |
+| "📁 Browse" folder picker | Native dialog (Win32, no extra dependency) | tkinter; without a graphical session the UI falls back to a text input |
+| Integrity checks | ZIP / SHA256 / size + **PE signature (WinVerifyTrust, signer checked)** | ZIP / SHA256 / size + **ELF header check** (official Linux builds are unsigned) |
+| Version detection | Reads the PE version resource of the exe | Tries the install record, then `release_notes.txt` / `version.txt` and similar files |
+| LeviLamina loader | Supported (Windows x64) | Not supported (upstream ships Windows builds only) |
+| Built-in tunnel tools | Downloads the Windows playit / frpc assets | Downloads the Linux playit / frpc assets (amd64 / arm64) |
+| App self-update | Can download and replace the EXE | Releases only ship the Windows EXE, so update the source manually |
+| Firewall | The system prompts on first start; allow "Private networks" | Open the port yourself, e.g. `sudo ufw allow 19132/udp` |
+
+Identical on both: management UI on port `19100` (localhost by default), default server port UDP `19132`, the ≥1200 MB disk check before install, parallel instances, backups and config history, remote management, UPnP and tunnels.
+
+> On a headless Linux box there is no tray and no browser is opened automatically; after starting, open the `http://127.0.0.1:19100/` URL printed in the terminal yourself.
+
 ## First run: three-step wizard
 
 1. **Choose an install folder**: type a path or click "📁 Browse" and pick an empty folder (e.g. `D:\MinecraftServer`)

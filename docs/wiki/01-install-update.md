@@ -11,6 +11,29 @@
 | 网络 | 需要访问 `minecraft.net`（官方 CDN）或自定义下载地址；版本列表访问 GitHub |
 | 权限 | 普通用户即可；无需管理员权限（安装到受保护目录时除外） |
 
+## 平台差异（Windows / Linux）
+
+两个平台功能一致，差异主要在分发方式、系统集成与校验手段：
+
+| 项目 | Windows | Linux |
+|---|---|---|
+| 分发形式 | Release 提供 `MbesBeacon.exe`（自带 Python 运行时，免安装） | 从源码运行 `python run.py`（需 Python 3.10+ 与 `requirements.txt` 里的依赖） |
+| 服务端可执行文件 | `bedrock_server.exe` | `bedrock_server`（安装时自动设 `0700` 权限；权限丢失启动会提示 `chmod +x`） |
+| 数据目录 | `%APPDATA%\MbesBeacon\` | `$XDG_DATA_HOME/MbesBeacon`，未设置时 `~/.local/share/MbesBeacon` |
+| 系统托盘 | 原生 Win32 托盘，始终可用 | 需桌面环境 + `pystray` / `Pillow`；缺失时自动降级为无托盘 |
+| 单实例 | 命名互斥量 `Local\MbesBeacon_Mutex` | `single_instance.lock` 文件锁（flock），进程退出自动释放 |
+| 「📁 浏览」选目录 | 系统原生对话框（Win32，无额外依赖） | tkinter；无图形环境时前端回退到内置输入框 |
+| 完整性校验 | ZIP / SHA256 / 大小 + **PE 数字签名（WinVerifyTrust，含签名者校验）** | ZIP / SHA256 / 大小 + **ELF 头校验**（官方 Linux 包不带数字签名） |
+| 版本号识别 | 读取 exe 的 PE 版本资源 | 依次尝试安装记录、`release_notes.txt` / `version.txt` 等版本文件 |
+| LeviLamina 加载器 | 支持（Windows x64） | 不支持（上游只提供 Windows 构建） |
+| 内置穿透工具 | 下载 playit / frpc 的 Windows 资产 | 下载 playit / frpc 的 Linux 资产（amd64 / arm64） |
+| 软件自更新 | 可直接下载替换 EXE | Release 只发 Windows EXE，需手动更新源码 |
+| 防火墙 | 首次启动由系统弹窗授权，勾选「专用网络」 | 自行放行，如 `sudo ufw allow 19132/udp` |
+
+两端一致的部分：管理界面端口 `19100`（默认仅本机）、服务端默认 UDP `19132`、安装前 ≥1200 MB 磁盘检查、多实例并行、备份与配置历史、远程管理、UPnP 与穿透。
+
+> 纯命令行（无桌面）的 Linux 上既没有托盘，也不会自动弹出浏览器；启动后按终端打印的 `http://127.0.0.1:19100/` 手动访问即可。
+
 ## 首次启动：三步向导
 
 1. **选安装目录**：输入路径或点「📁 浏览」选空文件夹（建议 `D:\MinecraftServer`）

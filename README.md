@@ -153,6 +153,20 @@ Minecraft 基岩版专用服务器（BDS）的官方发布形式仅为一个 ZIP
 | **网络** | 首次安装需要联网下载服务端；局域网联机需要同一 WiFi |
 | **Python** | Windows 发布版 EXE 无需安装；Linux 从源码运行需要 Python 3.10+ |
 
+### Windows 与 Linux 的主要差异
+
+完整对照见 [Wiki 01 安装与更新](docs/wiki/01-install-update.md)。
+
+| 项目 | Windows | Linux |
+|------|---------|-------|
+| 运行方式 | `MbesBeacon.exe`，免安装（自带 Python） | `python run.py`（需 Python 3.10+ 与依赖） |
+| 服务端程序 | `bedrock_server.exe` | `bedrock_server`（安装时自动 `chmod 700`） |
+| 数据目录 | `%APPDATA%\MbesBeacon` | `$XDG_DATA_HOME/MbesBeacon`，默认 `~/.local/share/MbesBeacon` |
+| 系统托盘 | 原生 Win32 托盘，始终可用 | 需桌面环境 + `pystray`/`Pillow`，缺失时自动降级为无托盘 |
+| 服务端校验 | PE 数字签名（WinVerifyTrust） | ELF 头校验（官方 Linux 包无数字签名） |
+| LeviLamina 加载器 | 支持（Windows x64） | 不支持 |
+| 软件更新 | 可直接下载新 EXE | Release 仅提供 Windows EXE，需手动更新源码 |
+
 ---
 
 ## 安装方法

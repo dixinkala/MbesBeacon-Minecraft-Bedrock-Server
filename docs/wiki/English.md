@@ -14,7 +14,7 @@
 
 | Chapter | Content |
 |---|---|
-| [01 Install & update](en-01-install-update.md) | Requirements, first-run wizard, version choice, integrity checks, server/app updates, deleting a server |
+| [01 Install & update](en-01-install-update.md) | Requirements, Windows/Linux platform differences, first-run wizard, version choice, integrity checks, server/app updates, deleting a server |
 | [02 Server config](en-02-config.md) | `server.properties` common items, advanced mode, validation, config history, parallel instances |
 | [03 Console & commands](en-03-console-commands.md) | Start/stop, live logs, search/export, completion and history, dangerous commands, common commands |
 | [04 Players & permissions](en-04-players-permissions.md) | Online players, permission levels, kick/ban/unban, allowlist, blocklist, IP bans |

@@ -152,6 +152,20 @@ The official Minecraft Bedrock dedicated server (BDS) is distributed only as a Z
 | **Network** | Internet needed for the first install; same Wi-Fi for LAN play |
 | **Python** | Windows: 3.10+ only needed for development; the released EXE needs no Python. Linux: 3.10+ required to run from source |
 
+### Key differences between Windows and Linux
+
+See [Wiki 01 Install & update](docs/wiki/en-01-install-update.md) for the full comparison.
+
+| Item | Windows | Linux |
+|------|---------|-------|
+| How it runs | `MbesBeacon.exe`, no install (bundles Python) | `python run.py` (Python 3.10+ and dependencies) |
+| Server binary | `bedrock_server.exe` | `bedrock_server` (set to `chmod 700` during install) |
+| Data directory | `%APPDATA%\MbesBeacon` | `$XDG_DATA_HOME/MbesBeacon`, defaulting to `~/.local/share/MbesBeacon` |
+| System tray | Native Win32 tray, always available | Needs a desktop session plus `pystray`/`Pillow`, skipped when missing |
+| Server verification | PE signature (WinVerifyTrust) | ELF header check (official Linux builds are unsigned) |
+| LeviLamina loader | Supported (Windows x64) | Not supported |
+| App update | Downloads and replaces the EXE directly | Releases ship the Windows EXE only; update the source manually |
+
 ---
 
 ## Installation
