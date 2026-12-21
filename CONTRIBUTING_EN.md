@@ -115,7 +115,7 @@ Version lists come from a chain: **self-hosted manifest**
 ([`dixinkala/mbesbeacon-bds-versions`](https://github.com/dixinkala/mbesbeacon-bds-versions)) →
 **built-in snapshot** (`bedrock_server_manager/builtin_versions.py`). The self-hosted manifest is the only remote source.
 
-The self-hosted manifest receives GitHub Actions scheduled updates (effectively about every 6 hours) plus an external cron trigger for hourly refresh; this repo only consumes it.
+The self-hosted manifest is refreshed hourly by its own repo (a Cloudflare Worker dispatches its GitHub Actions every hour, while GitHub's built-in schedule is kept only as a daily fallback, and nothing is committed when the official versions do not change); this repo only consumes it.
 
 The built-in snapshot is maintained by the `Manifest drift` workflow: when a new version appears it regenerates and commits the
 snapshot to `main` automatically, with no manual step. The workflow only fails when the self-hosted manifest is unreachable

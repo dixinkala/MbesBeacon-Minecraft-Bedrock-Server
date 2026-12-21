@@ -26,7 +26,7 @@ SERVER_EXE = "bedrock_server.exe" if IS_WINDOWS else "bedrock_server"
 
 # 下载源 API（官方下载链接 API，返回各平台下载地址）
 LINKS_API = "https://net-secondary.web.minecraft-services.net/api/v1.0/download/links"
-# 版本清单的唯一联网来源：自建仓库（GitHub Actions 定时更新，实际约 6 小时；外部定时触发补足每小时）。
+# 版本清单的唯一联网来源：自建仓库（外部定时器每小时触发更新，GitHub 自带定时仅每日兜底；无变化不提交）。
 # 清单与元数据均由本项目维护，不再读取任何第三方社区清单。
 VERSIONS_JSON_URL = "https://raw.githubusercontent.com/dixinkala/mbesbeacon-bds-versions/main/versions.json"
 # 完全离线时的兜底：内置快照 builtin_versions.BUILTIN_VERSIONS

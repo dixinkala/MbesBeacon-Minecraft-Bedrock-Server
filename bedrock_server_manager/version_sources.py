@@ -2,7 +2,7 @@
 
 优先级（逐层兜底）：
 
-1. **自建清单**：``dixinkala/mbesbeacon-bds-versions``（GitHub Actions 定时更新，实际约 6 小时；外部定时触发补足每小时）
+1. **自建清单**：``dixinkala/mbesbeacon-bds-versions``（外部定时器每小时触发更新，GitHub 自带定时仅每日兜底；无变化不提交）
 2. **内置快照**：``builtin_versions.BUILTIN_VERSIONS``（完全离线时使用，随版本同步更新）
 
 自建仓库是唯一联网来源；不再读取任何第三方社区清单。
