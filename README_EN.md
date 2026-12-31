@@ -135,7 +135,7 @@ The official Minecraft Bedrock dedicated server (BDS) is distributed only as a Z
 - **Parallel instances**: each server directory gets its own process and console, so several instances can run at once; the top "Instance" selector switches the active one and every page follows it
 - **Server version update detection**: Auto-detects new server versions, one-click update (with automatic world backup)
 - **App update detection**: Auto-detects new MbesBeacon releases, manual check supported, distinct from server updates
-- **Download integrity verification**: ZIP integrity + SHA256 (trust-on-first-use or an explicit expected hash) + official-release version check + signature check (WinVerifyTrust on Windows / ELF header on Linux) + file size check
+- **Download integrity verification**: ZIP integrity + self-hosted manifest SHA1 (falls back to SHA256 TOFU when unavailable) + official-release version check + signature check (WinVerifyTrust on Windows / ELF header on Linux) + file size check
 - **Resumable downloads**: HTTP Range support, resume after interruption
 - **Crash auto-restart**: Automatically restarts the server after an unexpected crash, exponential backoff + max retry count
 - **Port conflict detection**: Automatically checks whether the target port is in use before starting
@@ -309,7 +309,7 @@ On the "⑥ World Backup" page:
 - Version: `1.21.0.03` (stable)
 - Option: auto-start the server after install
 
-**Output** (install log, shown in English when the UI language is English; the Chinese UI shows the corresponding Chinese lines):
+**Output** (sample install log, Chinese UI; the actual download source and hash depend on the request):
 ```
 >>> Starting Minecraft Bedrock Server installation
 Specified version: 1.21.0.03
@@ -424,7 +424,7 @@ MbesBeacon-Minecraft-Bedrock-Server/
 │   ├── performance.py          # Performance monitoring (CPU/memory/players)
 │   ├── scheduler.py            # Scheduled task scheduling
 │   ├── security.py             # Security validation, audit log
-│   ├── verify.py               # Download integrity verification (ZIP/SHA256/PE signature)
+│   ├── verify.py               # Download integrity verification (ZIP/SHA1/SHA256/PE signature)
 │   ├── tray.py                 # System tray icon
 │   ├── ratelimit.py            # API rate limiting
 │   ├── commands.py             # Command auto-completion
@@ -485,7 +485,7 @@ MbesBeacon-Minecraft-Bedrock-Server/
 │   ├── test_ratelimit.py       # Rate limit tests (token bucket)
 │   ├── test_review_fixes.py    # Full review fix regression tests
 │   ├── test_security.py        # Security tests (command validation, API token generation)
-│   ├── test_verify.py          # Verification tests (SHA256, file size, ZIP integrity)
+│   ├── test_verify.py          # Verification tests (SHA1, SHA256, file size, ZIP integrity)
 │   ├── test_worlds_export.py   # World save export tests
 │   ├── test_modules.py         # Module tests (world management, commands, app log)
 │   ├── test_version_sources.py # Version manifest chain and built-in snapshot
@@ -514,7 +514,7 @@ MbesBeacon-Minecraft-Bedrock-Server/
 │   └── js/
 │       └── frontend.test.mjs   # Front-end pure-function tests (node:test, zero deps, runs web/index.html)
 ├── docs/                       # Screenshots, demo and wiki sources (12 Chinese + 12 English chapters)
-├── tools/                      # Dev tools (sync_wiki.py; sync_builtin_versions.py)
+├── tools/                      # Dev tools (check_coverage.py; sync_wiki.py; sync_builtin_versions.py)
 ├── .github/                    # GitHub Actions CI workflows
 ├── BedrockServerManager.spec   # PyInstaller build config
 ├── build.bat                   # Build launcher (calls build.ps1)
@@ -545,6 +545,10 @@ MbesBeacon-Minecraft-Bedrock-Server/
 pip install -r requirements-dev.txt
 pytest --cov
 
+# Per-file coverage gate (important modules 85% / others 80%)
+pytest --cov --cov-report=json:.coverage.json
+python tools/check_coverage.py --strict
+
 # Frontend: node:test, zero external deps; extracts scripts from web/index.html into a minimal DOM stub
 node --test "tests/js/**/*.test.mjs"
 ```
@@ -563,12 +567,12 @@ MbesBeacon ships with multiple security mechanisms to keep your server and local
 |----------|----------|
 | **API auth** | Random 32-character token (16 random bytes, constant-time comparison) + Origin/Referer validation (only loopback direct access can authenticate this way) + **Host header validation** (blocks DNS rebinding) |
 | **Release artifact verification** | Every GitHub Release ships `MbesBeacon.exe` plus `.sha256`; CI only publishes from `v*` tags and verifies the tag, `APP_VERSION` and commit match |
-| **Download integrity** | ZIP integrity + SHA256 (TOFU, or an expected hash supplied by the caller; the official source publishes **no** hashes) + official-release version check + signature check (PE on Windows / ELF on Linux) + file size range |
+| **Download integrity** | ZIP integrity + self-hosted per-version SHA1 (a mismatch fails; when metadata is unavailable it falls back to SHA256 TOFU or an expected hash supplied by the caller) + official-release version check + signature check (PE on Windows / ELF on Linux) + file size range |
 | **Local data integrity** | `settings.json`, `server.properties`, allowlists and permissions are written with temp file + fsync + atomic replace, so a crash or power loss cannot leave a half-written file |
 | **Download URL validation** | http/https only; localhost, cloud metadata and private/loopback/link-local addresses are rejected (SSRF), including IPv4-mapped IPv6; `user:pass@` disguises and over-long URLs are refused; redirect targets are re-checked |
 | **Command injection protection** | Console commands reject newlines and control characters; a leading `/` is normalised before the dangerous-command check so it cannot be used to bypass |
 | **Path traversal protection** | World names and backup paths are validated against the server directory boundary (real-path comparison); `..`, absolute paths and symlink escapes are refused |
-| **Signature check** | Windows verifies the PE signature with WinVerifyTrust. **Tampered digests and distrusted certificates always abort the install.** Unsigned or non-official signers are advisory by default (whether Mojang ships an embedded-signed exe cannot be confirmed offline); set `MBES_REQUIRE_SIGNATURE=1` for strict mode. Linux validates the ELF header instead |
+| **Signature check** | Windows verifies the PE signature with WinVerifyTrust. **Tampered digests and distrusted certificates always abort the install.** Unsigned or non-official signers are advisory by default (so an unsigned official package does not block installation); set `MBES_REQUIRE_SIGNATURE=1` for strict mode. Linux validates the ELF header instead |
 | **TOFU trust store** | The hash manifest is HMAC-signed; a rewritten manifest, or a deleted signature file (except legacy unsigned format), invalidates the cache. **Boundary**: key, mac and manifest live in the same directory, so this protects against accidental corruption and unprivileged processes, not malware running as the same user |
 | **Confirm for dangerous actions** | Deleting a server, restoring a backup, etc. require confirmation to prevent accidents |
 | **Operation audit log** | JSON-lines `audit.log` with size-based rotation: server start/stop/restart/delete/select, config saves, world switch/rename/delete/duplicate, player kick/op/deop/permission/ban/pardon, allow-list and IP bans, pack import/toggle/delete, backup create/zip/restore/delete, scheduled-task executions |

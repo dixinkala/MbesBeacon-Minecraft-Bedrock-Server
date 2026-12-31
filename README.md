@@ -136,7 +136,7 @@ Minecraft 基岩版专用服务器（BDS）的官方发布形式仅为一个 ZIP
 - **多实例并行**：每个服务器目录拥有独立进程与控制台，可同时运行多个实例；顶部「实例」切换器随时切换，配置/世界/备份/包管理/控制台跟随当前实例
 - **服务器版本更新检测**：自动检测服务器新版本，一键更新（自动备份存档）
 - **应用程序更新检测**：自动检测 MbesBeacon 软件新版本，支持手动检查更新，与服务器更新区分
-- **下载完整性校验**：ZIP 完整性 + SHA256（首次信任机制或显式期望值）+ 版本号官方发行核对 + 数字签名校验（Windows：WinVerifyTrust；Linux：ELF 头）+ 文件大小校验
+- **下载完整性校验**：ZIP 完整性 + 自建清单 SHA1（缺失时回退 SHA256 TOFU）+ 版本号官方发行核对 + 数字签名校验（Windows：WinVerifyTrust；Linux：ELF 头）+ 文件大小校验
 - **断点续传下载**：支持 HTTP Range 请求，大文件中断后可续传
 - **崩溃自动重启**：服务器意外崩溃时自动重启，指数退避 + 最大重试次数
 - **端口占用检测**：启动前自动检测目标端口是否被占用
@@ -308,7 +308,7 @@ python -m PyInstaller --noconfirm --clean BedrockServerManager.spec
 - 版本：`1.21.0.03`（稳定版）
 - 选项：安装完成后自动启动服务器
 
-**输出**（安装日志，界面语言为中文时的真实输出；英文界面下为对应英文）：
+**输出**（示例安装日志，界面语言为中文；具体下载源与哈希以实际请求为准）：
 ```
 >>> 开始安装 Minecraft 基岩版服务器
 指定版本: 1.21.0.03
@@ -423,7 +423,7 @@ MbesBeacon-Minecraft-Bedrock-Server/
 │   ├── performance.py          # 性能监控（CPU/内存/玩家数）
 │   ├── scheduler.py            # 计划任务调度（执行状态持久化）
 │   ├── security.py             # 安全校验、审计日志、下载地址校验
-│   ├── verify.py               # 下载完整性校验（ZIP/SHA256/签名/TOFU）
+│   ├── verify.py               # 下载完整性校验（ZIP/SHA1/SHA256/签名/TOFU）
 │   ├── tray.py                 # 系统托盘图标
 │   ├── ratelimit.py            # API 速率限制（令牌桶）
 │   ├── commands.py             # 命令自动补全
@@ -485,7 +485,7 @@ MbesBeacon-Minecraft-Bedrock-Server/
 │   ├── test_ratelimit.py       # 速率限制测试（令牌桶算法）
 │   ├── test_review_fixes.py    # 全面复查修复回归测试（路径越界、删除模式等）
 │   ├── test_security.py        # 安全测试（命令校验、下载地址 SSRF、API Token）
-│   ├── test_verify.py          # 验证测试（SHA256、文件大小、ZIP、签名、TOFU）
+│   ├── test_verify.py          # 验证测试（SHA1、SHA256、文件大小、ZIP、签名、TOFU）
 │   ├── test_worlds_export.py   # 世界存档导出测试
 │   ├── test_modules.py         # 模块测试（世界管理、命令模块、应用日志）
 │   ├── test_version_sources.py # 版本清单来源链与内置快照
@@ -514,7 +514,7 @@ MbesBeacon-Minecraft-Bedrock-Server/
 │       └── frontend.test.mjs   # 前端纯函数测试（node:test，零依赖，直接测 web/index.html）
 ├── docs/                       # 界面截图与操作演示（README 引用）
 │   └── wiki/                   # 完整使用说明（中文 12 章 + English 12 章）
-├── tools/                      # 开发工具（sync_wiki.py 同步 Wiki；sync_builtin_versions.py 生成内置版本快照）
+├── tools/                      # 开发工具（check_coverage.py 逐文件覆盖率；sync_wiki.py 同步 Wiki；sync_builtin_versions.py 生成内置版本快照）
 ├── .github/                    # GitHub Actions CI 工作流、Issue/PR 模板
 ├── BedrockServerManager.spec   # PyInstaller 打包配置
 ├── build.bat                   # 构建启动器（调用 build.ps1）
@@ -545,6 +545,10 @@ MbesBeacon-Minecraft-Bedrock-Server/
 pip install -r requirements-dev.txt
 pytest --cov
 
+# 逐文件覆盖率门槛（重要模块 85% / 其余 80%）
+pytest --cov --cov-report=json:.coverage.json
+python tools/check_coverage.py --strict
+
 # 前端：node:test，零外部依赖，直接从 web/index.html 抽取脚本到最小 DOM 桩中执行
 node --test "tests/js/**/*.test.mjs"
 ```
@@ -564,9 +568,9 @@ MbesBeacon 内置多项安全机制，确保服务器和本地数据安全：
 | **发布产物校验** | GitHub Release 同时提供 `MbesBeacon.exe` 与 `.sha256`；CI 仅允许 `v*` tag 发布，并校验 tag、`APP_VERSION` 与 commit 一致 |
 | **本地数据完整性** | `settings.json`、`server.properties`、权限/白名单等以「临时文件 + fsync + 原子替换」写入，避免崩溃/断电造成半文件 |
 | **下载地址校验** | 仅允许 http/https；拒绝 localhost、云元数据与内网/回环/链路本地地址（SSRF）；拒绝 `user:pass@` 伪装与超长 URL；重定向后按最终地址复核 |
-| **下载完整性校验** | ZIP 完整性 + SHA256（TOFU 首次信任，或调用方显式提供的期望哈希；官方**不公开**哈希，故不宣称"官方哈希优先"）+ 版本号是否为官方发行版核对 + 数字签名（Windows：WinVerifyTrust + 签名者校验；Linux：ELF 头校验）+ 文件大小范围 |
+| **下载完整性校验** | ZIP 完整性 + 自建清单 per-version SHA1（提供时不匹配即失败；取不到元数据时回退 SHA256 TOFU，或使用调用方显式提供的期望哈希）+ 版本号是否为官方发行版核对 + 数字签名（Windows：WinVerifyTrust + 签名者校验；Linux：ELF 头校验）+ 文件大小范围 |
 | **TOFU 信任库防篡改** | 哈希清单附 HMAC 签名；清单被改写、或签名文件被删除（旧版格式除外）都会校验失败并重新建立信任。**防护边界**：密钥/签名/清单同目录，能防"意外损坏"和"无权写缓存的进程"，但**不防**以当前用户身份运行的恶意程序（它可同时改写三者或删密钥重置信任） |
-| **签名验证** | Windows 用 WinVerifyTrust 校验 PE 签名：**摘要不匹配（被篡改）、证书被显式 distrust、基本约束不满足 → 无条件中止**。未签名/签名者非官方默认**告警放行**（Mojang 的 exe 是否带嵌入式签名无法离线确认，强制会中断官方安装）；设 `MBES_REQUIRE_SIGNATURE=1` 可切换为严格模式（未签名即失败） |
+| **签名验证** | Windows 用 WinVerifyTrust 校验 PE 签名：**摘要不匹配（被篡改）、证书被显式 distrust、基本约束不满足 → 无条件中止**。未签名/签名者非官方默认**告警放行**（避免未签名官方包中断安装）；设 `MBES_REQUIRE_SIGNATURE=1` 可切换为严格模式（未签名即失败） |
 | **危险操作二次确认** | 删除服务器、恢复备份、删除世界/包等需输入确认词 |
 | **命令注入防护** | 控制台指令拒绝换行/控制字符；前导 `/` 归一化后再判危险，避免绕过 |
 | **路径越界防护** | 世界名/备份路径统一做目录边界校验（真实路径比对），拒绝 `..`、绝对路径与符号链接逃逸 |
