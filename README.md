@@ -381,7 +381,7 @@ curl -H "X-API-Token: <your-token>" http://127.0.0.1:19100/api/status
 {
   "app": "mbesbeacon",
   "title": "MbesBeacon",
-  "version": "1.0.26",
+  "version": "1.0.27",
   "server_dir": "D:\\MinecraftServer",
   "installed": true,
   "installed_version": "1.21.0.03",
